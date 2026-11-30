@@ -1943,7 +1943,7 @@ app.get('/api/perfect-week-watch', async (req, res) => {
         }
 
         const perfectUsernames = Object.entries(userRecord)
-            .filter(([, record]) => record.losses === 0 && record.wins >= 3)
+            .filter(([, record]) => record.losses === 0 && record.pushes === 0 && record.wins >= 3)
             .map(([username, record]) => ({ username, record }));
 
         if (perfectUsernames.length === 0) return res.json([]);
@@ -1986,7 +1986,7 @@ app.get('/api/winless-week-watch', async (req, res) => {
         }
 
         const winlessUsernames = Object.entries(userRecord)
-            .filter(([, record]) => record.wins === 0 && record.losses >= 3)
+            .filter(([, record]) => record.wins === 0 && record.pushes === 0 && record.losses >= 3)
             .map(([username, record]) => ({ username, record }));
 
         if (winlessUsernames.length === 0) return res.json([]);
