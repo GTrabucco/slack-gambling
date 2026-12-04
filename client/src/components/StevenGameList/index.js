@@ -16,6 +16,7 @@ import StevenGameInfo from "../StevenGameInfo";
 import StevenButton from "../Common/StevenButton";
 import { MOBILE_TAB_BAR_HEIGHT } from "../MobileTabBar";
 import ResultIcon from "../Common/ResultIcon";
+import GamePicksDropdown from "../GamePicksDropdown";
 import { colors } from "../../theme";
 import { getPickChanges } from "../../utils/pickChanges";
 import gameService from "../../services/gameService";
@@ -23,6 +24,7 @@ import pickService from "../../services/pickService";
 import apiClient from "../../services/apiClient";
 import publicBettingService from "../../services/publicBettingService";
 import featureAccessService from "../../services/featureAccessService";
+import userService from "../../services/userService";
 
 // Formats a numeric spread/total value with a leading "+" for positives,
 // matching how spreads are displayed elsewhere (e.g. StevenGameInfo).
@@ -53,6 +55,8 @@ const StevenGameList = ({ tempPicks,
     const [liveScores, setLiveScores] = useState({})
     const [publicBetting, setPublicBetting] = useState([])
     const [publicBettingThreshold, setPublicBettingThreshold] = useState(null)
+    const [allPicks, setAllPicks] = useState([])
+    const [displayNames, setDisplayNames] = useState({})
     const isAdmin = user?.email?.toLowerCase() === "giulian.trabucco@gmail.com";
     const canViewPublicBetting = isAdmin || (publicBettingThreshold != null && donationAmount >= publicBettingThreshold);
 
@@ -74,6 +78,27 @@ const StevenGameList = ({ tempPicks,
         } catch (_) { }
     };
 
+    // Everyone's picks this week, for the per-game "who's on this game" dropdown.
+    const fetchAllPicks = async () => {
+        try {
+            const res = await pickService.getWeeklyPicks();
+            setAllPicks(Array.isArray(res.data) ? res.data : []);
+        } catch (_) { }
+    };
+
+    const fetchDisplayNames = async () => {
+        try {
+            const res = await userService.getAllUsers();
+            const names = {};
+            for (const u of res?.data || []) {
+                if (u.displayName) names[u.username] = u.displayName;
+            }
+            setDisplayNames(names);
+        } catch (_) { }
+    };
+
+    const nameFor = (username) => displayNames[username] || (username || "").split("@")[0];
+
     const fetchRecords = async () => {
         try {
             const res = await apiClient.get("/api/records");
@@ -94,6 +119,8 @@ const StevenGameList = ({ tempPicks,
         fetchPicks();
         fetchRecords();
         fetchLiveScores();
+        fetchAllPicks();
+        fetchDisplayNames();
 
         // Refresh lines every 2 minutes (hits your own DB, not ESPN directly)
         const gamesInterval = setInterval(fetchGames, 2 * 60 * 1000);
@@ -108,7 +135,10 @@ const StevenGameList = ({ tempPicks,
             return start <= now && (now - start) < 4 * 60 * 60 * 1000;
         });
         if (!anyInProgress) return;
-        const liveScoresInterval = setInterval(fetchLiveScores, 60 * 1000);
+        const liveScoresInterval = setInterval(() => {
+            fetchLiveScores();
+            fetchAllPicks();
+        }, 60 * 1000);
         return () => clearInterval(liveScoresInterval);
     }, [games]);
 
@@ -163,6 +193,7 @@ const StevenGameList = ({ tempPicks,
                 await submitPick(pick);
             }
             await fetchPicks();
+            fetchAllPicks();
             setShowConfirm(false);
             setMessage("Successfully Submitted Picks");
             window.scrollTo({ top: 0, behavior: "smooth" });
@@ -649,6 +680,20 @@ const StevenGameList = ({ tempPicks,
                                         )}
                                     </div>
                                 </div>
+                                {isLocked && (
+                                    <GamePicksDropdown
+                                        picks={allPicks.filter(p =>
+                                            (isGotw ? p.type === "gotw" : p.type !== "gotw") &&
+                                            (p.gameId === gameIdStr || (p.text?.includes(home_team) && p.text?.includes(away_team)))
+                                        )}
+                                        homeTeam={home_team}
+                                        awayTeam={away_team}
+                                        isCompleted={isCompleted}
+                                        liveScore={hasScore ? liveScore : null}
+                                        nameFor={nameFor}
+                                        currentUser={user?.name}
+                                    />
+                                )}
                             </Paper>
                         );
                     })}
