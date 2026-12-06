@@ -1,6 +1,6 @@
 import axios from "axios";
 
-export const apiBaseUrl = process.env.NODE_ENV === "production" ? "" : "http://localhost:5000";
+export const apiBaseUrl = import.meta.env.PROD ? "" : "http://localhost:5000";
 
 const apiClient = axios.create({
   baseURL: apiBaseUrl,

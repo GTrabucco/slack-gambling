@@ -34,7 +34,7 @@ import TotalsBands from "./components/AdvancedStats/TotalsBands";
 import PrimeTimeVsDay from "./components/AdvancedStats/PrimeTimeVsDay";
 import SharpReport from "./components/AdvancedStats/SharpReport";
 import WorstBeats from "./components/AdvancedStats/WorstBeats";
-if (process.env.NODE_ENV === 'production') disableReactDevTools();
+if (import.meta.env.PROD) disableReactDevTools();
 
 function App() {
   const { isLoading, isAuthenticated } = useAuth0();

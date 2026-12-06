@@ -3,7 +3,7 @@ import Typography from "@mui/material/Typography";
 
 export const LogoutButton = () => {
   const { logout } = useAuth0();
-  const enviornment = process.env.NODE_ENV === 'production' ? 'https://www.slackgambling.com' : 'http://localhost:3000';
+  const enviornment = import.meta.env.PROD ? 'https://www.slackgambling.com' : 'http://localhost:3000';
 
   const handleLogout = async () => {
     try {
