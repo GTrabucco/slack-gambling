@@ -9,6 +9,14 @@ import userService from "../../services/userService";
 import DonorBadge from "../Common/DonorBadge";
 import { colors } from "../../theme";
 
+// Stored values may already carry a sign (e.g. "+5.5"), so format from the parsed number.
+const formatPickValue = (value) => {
+    if (value == null) return null;
+    const n = parseFloat(value);
+    if (isNaN(n)) return String(value);
+    return n > 0 ? `+${n}` : `${n}`;
+};
+
 const GotwReveal = ({ games, gameStarted }) => {
     const [allPicks, setAllPicks] = useState([]);
     const [users, setUsers] = useState({});
@@ -56,10 +64,10 @@ const GotwReveal = ({ games, gameStarted }) => {
 
     const favoritePickers = allPicks
         .filter(p => p.type === "gotw" && !p.text.includes("Over") && !p.text.includes("Under") && p.text.includes(favoriteText.split(" ").pop()))
-        .map(p => ({ name: displayName(p.username), donationAmount: donationAmount(p.username), result: p.result, value: p.value != null ? (parseFloat(p.value) > 0 ? `+${p.value}` : `${p.value}`) : null }));
+        .map(p => ({ name: displayName(p.username), donationAmount: donationAmount(p.username), result: p.result, value: formatPickValue(p.value) }));
     const underdogPickers = allPicks
         .filter(p => p.type === "gotw" && !p.text.includes("Over") && !p.text.includes("Under") && p.text.includes(underdogText.split(" ").pop()))
-        .map(p => ({ name: displayName(p.username), donationAmount: donationAmount(p.username), result: p.result, value: p.value != null ? (parseFloat(p.value) > 0 ? `+${p.value}` : `${p.value}`) : null }));
+        .map(p => ({ name: displayName(p.username), donationAmount: donationAmount(p.username), result: p.result, value: formatPickValue(p.value) }));
 
     const overPickers = allPicks
         .filter(p => p.type === "gotw" && p.text.includes("Over"))

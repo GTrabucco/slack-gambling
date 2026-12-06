@@ -47,7 +47,8 @@ const SharpReport = () => {
   const formatLine = (type, value) => {
     if (type === "over") return `O ${value}`;
     if (type === "under") return `U ${value}`;
-    return value > 0 ? `+${value}` : String(value);
+    const n = Number(value);
+  return n > 0 ? `+${n}` : String(n);
   };
 
   return (

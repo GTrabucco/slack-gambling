@@ -253,8 +253,11 @@ const weeklyResultsCache = new Map();
 // expensive and rarely changes (only when Picks_History is written to). Cache the
 // computed response per season and invalidate whenever a pick is graded/edited/deleted.
 const worstBeatsReportCache = new Map();
+const lazyTaxReportCache = new Map();
+// Called whenever picks are graded or edited; clears every report cache derived from pick results.
 function invalidateWorstBeatsCache() {
     worstBeatsReportCache.clear();
+    lazyTaxReportCache.clear();
 }
 
 async function getCachedWeeklyResults(season, weekType, week) {
@@ -2062,6 +2065,10 @@ function computePickClv(pick, game) {
         return null;
     }
 
+    // Lines entered via Manage Games are stored as typed (e.g. "+5.5"); normalize to a number.
+    closingLine = parseFloat(closingLine);
+    if (isNaN(closingLine) || isNaN(clv)) return null;
+
     return { pickValue, closingLine, clv: parseFloat(clv.toFixed(1)) };
 }
 
@@ -2156,6 +2163,155 @@ app.get('/api/sharp-report', async (req, res) => {
     } catch (error) {
         console.error('Error fetching sharp report:', error);
         res.status(500).json({ error: 'Error fetching sharp report' });
+    }
+});
+
+// Grades a spread/total pick at an arbitrary line against the final score:
+// 1 = win, -1 = loss, 0 = push, null = not gradable (unknown side or pick type).
+function gradePickAtLine(pick, rawLine, homeScore, awayScore) {
+    const line = parseFloat(rawLine); // guard: string lines like "+5.5" would concatenate below
+    if (isNaN(line)) return null;
+    let margin;
+    if (pick.type === 'favorite' || pick.type === 'dog') {
+        const pickedTeam = (pick.text || '').trim().split(' ').slice(0, -1).join(' ');
+        if (pickedTeam === pick.homeTeam) margin = homeScore - awayScore + line;
+        else if (pickedTeam === pick.awayTeam) margin = awayScore - homeScore + line;
+        else return null;
+    } else if (pick.type === 'over') {
+        margin = homeScore + awayScore - line;
+    } else if (pick.type === 'under') {
+        margin = line - (homeScore + awayScore);
+    } else {
+        return null;
+    }
+    return margin > 0 ? 1 : margin < 0 ? -1 : 0;
+}
+
+// "Lazy Tax": each user's record as graded, vs. their record if every pick whose line
+// closed MORE favorable for them (negative CLV) had been taken at the closing line instead.
+// Other picks (including GOTW, which has no CLV) keep their actual result, so the actual
+// record matches the leaderboard. Returns one row per (season, user).
+app.get('/api/lazy-tax-report', async (req, res) => {
+    try {
+        const { season } = req.query;
+        const cacheKey = season || 'All';
+        if (lazyTaxReportCache.has(cacheKey)) {
+            return res.json(lazyTaxReportCache.get(cacheKey));
+        }
+
+        const db = client.db(DATABASE_NAME);
+        const pickFilter = { result: { $in: [1, -1, 0] } };
+        if (season) pickFilter.season = { $in: [season, parseInt(season)] };
+
+        const [picks, users] = await Promise.all([
+            db.collection('Picks_History').find(pickFilter).toArray(),
+            db.collection('User_Details').find({}).project({ username: 1, displayName: 1, donationAmount: 1 }).toArray(),
+        ]);
+
+        const gameIds = [...new Set(picks.map(p => p.gameId).filter(id => id != null))];
+        const games = await db.collection('Games_History')
+            .find({ gameId: { $in: [...gameIds, ...gameIds.map(String), ...gameIds.map(Number).filter(n => !isNaN(n))] } })
+            .toArray();
+        const gameMap = {};
+        for (const g of games) gameMap[String(g.gameId)] = g;
+
+        // Picks the closing line would have helped: negative CLV.
+        const candidates = [];
+        for (const pick of picks) {
+            const game = gameMap[String(pick.gameId)];
+            if (!game) continue;
+            const clv = computePickClv(pick, game);
+            if (clv && clv.clv < 0) candidates.push({ pick, ...clv });
+        }
+
+        // Final scores aren't persisted; fetch them per (season, week) for candidate picks only.
+        // Assumes regular season (weekType 2), same as the worst beats report.
+        const weekKeys = [...new Set(candidates.map(c => `${c.pick.season}|${c.pick.week}`))];
+        const scoresByWeek = {};
+        await Promise.all(weekKeys.map(async (key) => {
+            const [seasonKey, weekKey] = key.split('|');
+            const results = await getCachedWeeklyResults(seasonKey, 2, weekKey);
+            const map = {};
+            for (const r of results) if (r.completed) map[String(r.gameId)] = r;
+            scoresByWeek[key] = map;
+        }));
+
+        const userMap = {};
+        for (const u of users) userMap[u.username] = u;
+
+        const rows = {};
+        const rowFor = (pick) => {
+            const key = `${pick.season}|${pick.username}`;
+            if (!rows[key]) {
+                const u = userMap[pick.username];
+                rows[key] = {
+                    season: pick.season,
+                    username: pick.username,
+                    displayName: u?.displayName || pick.username.split('@')[0],
+                    donationAmount: Number(u?.donationAmount) || 0,
+                    actual: { wins: 0, losses: 0, pushes: 0 },
+                    notLazy: { wins: 0, losses: 0, pushes: 0 },
+                    betterLines: 0,
+                    pointsLeft: 0,
+                    flips: [],
+                };
+            }
+            return rows[key];
+        };
+        const tally = (record, result) => {
+            if (result === 1) record.wins++;
+            else if (result === -1) record.losses++;
+            else record.pushes++;
+        };
+
+        // Re-grade candidates at the closing line. Skip any pick whose re-grade at its own line
+        // doesn't reproduce the stored result (bad score/line data), leaving it unchanged.
+        const regraded = new Map();
+        for (const c of candidates) {
+            const game = scoresByWeek[`${c.pick.season}|${c.pick.week}`]?.[String(c.pick.gameId)];
+            if (!game) continue;
+            const home = parseFloat(game.homeScore);
+            const away = parseFloat(game.awayScore);
+            if (Number.isNaN(home) || Number.isNaN(away)) continue;
+            if (gradePickAtLine(c.pick, c.pickValue, home, away) !== c.pick.result) continue;
+            const closingResult = gradePickAtLine(c.pick, c.closingLine, home, away);
+            if (closingResult == null) continue;
+            regraded.set(c.pick, { ...c, closingResult });
+        }
+
+        for (const pick of picks) {
+            const row = rowFor(pick);
+            tally(row.actual, pick.result);
+            const r = regraded.get(pick);
+            if (!r) {
+                tally(row.notLazy, pick.result);
+                continue;
+            }
+            row.betterLines++;
+            tally(row.notLazy, r.closingResult);
+            if (r.closingResult !== pick.result) {
+                row.pointsLeft += r.closingResult - pick.result;
+                row.flips.push({
+                    week: pick.week,
+                    text: pick.text,
+                    type: pick.type,
+                    pickValue: r.pickValue,
+                    closingLine: r.closingLine,
+                    clv: r.clv,
+                    actualResult: pick.result,
+                    closingResult: r.closingResult,
+                });
+            }
+        }
+
+        const out = Object.values(rows);
+        for (const row of out) row.flips.sort((a, b) => a.week - b.week);
+        out.sort((a, b) => b.pointsLeft - a.pointsLeft || b.betterLines - a.betterLines);
+        lazyTaxReportCache.set(cacheKey, out);
+        res.json(out);
+    } catch (error) {
+        console.error('Error fetching lazy tax report:', error);
+        res.status(500).json({ error: 'Error fetching lazy tax report' });
     }
 });
 
