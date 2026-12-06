@@ -1,13 +1,10 @@
 import { useState, useEffect } from "react";
-import Box from "@mui/material/Box";
-import Paper from "@mui/material/Paper";
 import Typography from "@mui/material/Typography";
 import { FaSnowflake } from "react-icons/fa";
 import apiClient from "../../services/apiClient";
-import DonorBadge from "../Common/DonorBadge";
-import UserHistoryLink from "../Common/UserHistoryLink";
-
-const COLD = "#4FC3F7";
+import DashboardCard, { DashboardCardRow } from "../Common/DashboardCard";
+import { formatRecord } from "../../utils/formatRecord";
+import { colors } from "../../theme";
 
 const WinlessWeekWatch = () => {
     const [players, setPlayers] = useState([]);
@@ -21,44 +18,20 @@ const WinlessWeekWatch = () => {
     if (players.length === 0) return null;
 
     return (
-        <Box sx={{ maxWidth: 600, mx: "auto", pt: 2, pb: 1 }}>
-            <Paper elevation={3} sx={{ borderRadius: 2, overflow: "hidden", border: "1px solid rgba(79,195,247,0.25)" }}>
-                <Box sx={{ px: 2, py: 1, borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
-                    <Typography sx={{ fontSize: 12, letterSpacing: "0.15em", textTransform: "uppercase", color: "text.disabled" }}>
-                        0/5 Week Watch
-                    </Typography>
-                </Box>
-                {players.map((player, idx) => (
-                    <Box
-                        key={idx}
-                        sx={{
-                            display: "flex",
-                            alignItems: "center",
-                            px: 2,
-                            py: 1,
-                            borderBottom: idx < players.length - 1 ? "1px solid rgba(255,255,255,0.06)" : "none",
-                        }}
-                    >
-                        <FaSnowflake style={{ fontSize: 13, color: COLD, flexShrink: 0, marginRight: 8 }} />
-                        <Typography sx={{
-                            flex: 1,
-                            fontSize: 13,
-                            fontWeight: 500,
-                            color: "text.primary",
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 0.5,
-                        }}>
-                            <UserHistoryLink username={player.username}>{player.displayName}</UserHistoryLink>
-                            {player.donationAmount > 0 && <DonorBadge amount={player.donationAmount} />}
+        <DashboardCard title="0/5 Week Watch" accent="rgba(79,195,247,0.25)">
+            {players.map((player) => (
+                <DashboardCardRow
+                    key={player.username}
+                    player={player}
+                    leading={<FaSnowflake aria-hidden="true" style={{ fontSize: 13, color: colors.cold, flexShrink: 0 }} />}
+                    trailing={
+                        <Typography sx={{ fontSize: 12, fontWeight: 700, color: colors.cold, fontVariantNumeric: "tabular-nums" }}>
+                            {formatRecord(player.record)}
                         </Typography>
-                        <Typography sx={{ fontSize: 12, fontWeight: 700, color: COLD }}>
-                            {player.record.wins}-{player.record.losses}{player.record.pushes ? `-${player.record.pushes}` : ""}
-                        </Typography>
-                    </Box>
-                ))}
-            </Paper>
-        </Box>
+                    }
+                />
+            ))}
+        </DashboardCard>
     );
 };
 

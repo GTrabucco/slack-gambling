@@ -1,0 +1,124 @@
+{
+  "version": 1,
+  "project": {
+    "name": "slack-gambling",
+    "productType": null,
+    "stack": [
+      "react",
+      "mui",
+      "emotion"
+    ]
+  },
+  "sources": {
+    "tokens": [
+      "src/index.css",
+      "src/theme.js"
+    ],
+    "components": [],
+    "assets": [],
+    "instructions": []
+  },
+  "design": {
+    "colorMode": "dark",
+    "colors": {
+      "--sg-primary": {
+        "value": "#90caf9",
+        "source": "src/index.css"
+      },
+      "--sg-gold": {
+        "value": "#D4AF37",
+        "source": "src/index.css"
+      },
+      "--sg-line-moved": {
+        "value": "#ffb74d",
+        "source": "src/index.css"
+      },
+      "--sg-hot": {
+        "value": "#FF6B00",
+        "source": "src/index.css"
+      },
+      "--sg-cold": {
+        "value": "#4FC3F7",
+        "source": "src/index.css"
+      },
+      "--sg-win-text": {
+        "value": "#a5d6a7",
+        "source": "src/index.css"
+      },
+      "--sg-loss-text": {
+        "value": "#ef9a9a",
+        "source": "src/index.css"
+      },
+      "--sg-push-text": {
+        "value": "#ffe082",
+        "source": "src/index.css"
+      },
+      "background.default": {
+        "value": "#121212",
+        "source": "src/theme.js"
+      },
+      "background.paper": {
+        "value": "#1e1e1e",
+        "source": "src/theme.js"
+      }
+    },
+    "typography": {
+      "fontFamily": {
+        "value": "Inter, sans-serif",
+        "source": "src/theme.js"
+      }
+    },
+    "spacing": {},
+    "radius": {
+      "card": {
+        "value": "MUI borderRadius 2 (8px)",
+        "source": "src/components/Common/DashboardCard/index.js"
+      }
+    },
+    "shadows": {},
+    "motion": {},
+    "density": "compact"
+  },
+  "components": {
+    "installed": [],
+    "preferredPrimitives": [
+      "@mui/material",
+      "react-icons/fa",
+      "src/components/Common/*"
+    ],
+    "patterns": [
+      "DashboardCard + DashboardCardRow for dashboard summary lists"
+    ]
+  },
+  "constraints": {
+    "must": [
+      "Use tokens from src/theme.js / index.css",
+      "Dark mode only",
+      "Mobile-first; max content width 600px on dashboard"
+    ],
+    "avoid": [
+      "Decorative gradients (except Game of the Week)",
+      "New hardcoded hex values"
+    ]
+  },
+  "decisions": [],
+  "evidence": [
+    {
+      "fact": "design.tokens",
+      "source": "src/app.css"
+    },
+    {
+      "fact": "design.tokens",
+      "source": "src/index.css"
+    },
+    {
+      "fact": "project.stack:react",
+      "source": "package.json"
+    },
+    {
+      "fact": "design.colorMode:dark",
+      "source": "src/theme.js (palette.mode)"
+    }
+  ],
+  "generatedAt": "2026-12-06T16:33:50.579Z"
+}

@@ -11,6 +11,8 @@ export const colors = {
   rules: '#ef5350',
   rulesHover: '#c62828',
   lineMoved: '#ffb74d',
+  hot: '#FF6B00',   // Perfect Week Watch
+  cold: '#4FC3F7',  // 0/5 Week Watch
 };
 
 // Result colors for a pick: 1 = win, -1 = loss, 0 = push.
