@@ -3,6 +3,13 @@
   margin-right: 25px;
 }
 
+@media (max-width: 600px) {
+  .dashboard-container {
+    margin-left: 12px;
+    margin-right: 12px;
+  }
+}
+
 .header-wrapper.no-wrap {
   display: flex;
   flex-direction: row;

@@ -1,93 +1,81 @@
 import { useState, useEffect } from "react";
 import Box from "@mui/material/Box";
-import Paper from "@mui/material/Paper";
+import Skeleton from "@mui/material/Skeleton";
 import Typography from "@mui/material/Typography";
 import { FaCrown } from "react-icons/fa";
 import apiClient from "../../services/apiClient";
-import DonorBadge from "../Common/DonorBadge";
-import UserHistoryLink from "../Common/UserHistoryLink";
+import DashboardCard, { DashboardCardRow } from "../Common/DashboardCard";
+import { formatRecord } from "../../utils/formatRecord";
 import { colors } from "../../theme";
 
-const RANKS = ["#1", "#2", "#3"];
-const COLORS = [
-    { bg: "rgba(212,175,55,0.15)", border: "rgba(212,175,55,0.6)", text: colors.gold },
-    { bg: "transparent", border: "rgba(255,255,255,0.08)", text: "#b0b0b0" },
-    { bg: "transparent", border: "rgba(255,255,255,0.06)", text: "#9e9e9e" },
+const RANK_STYLES = [
+    { bg: "rgba(212,175,55,0.15)", text: colors.gold },
+    { bg: "transparent", text: "#b0b0b0" },
+    { bg: "transparent", text: "#9e9e9e" },
 ];
+
+const formatScore = (score) => `${score > 0 ? `+${score}` : score} pts`;
 
 const TopLeaderboard = () => {
     const [top3, setTop3] = useState([]);
+    const [loading, setLoading] = useState(true);
 
     useEffect(() => {
         apiClient.get("/api/leaderboard")
             .then(res => setTop3((res.data || []).slice(0, 3)))
-            .catch(() => {});
+            .catch(() => {})
+            .finally(() => setLoading(false));
     }, []);
+
+    if (loading) {
+        return (
+            <DashboardCard title="Top 3 Leaderboard">
+                {[0, 1, 2].map((i) => (
+                    <Box component="li" key={i} aria-hidden="true" sx={{ display: "flex", alignItems: "center", gap: 1, px: 2, py: 1, minHeight: 40 }}>
+                        <Skeleton variant="text" width={24} />
+                        <Skeleton variant="text" sx={{ flex: 1 }} />
+                        <Skeleton variant="text" width={48} />
+                    </Box>
+                ))}
+            </DashboardCard>
+        );
+    }
 
     if (top3.length === 0) return null;
 
     return (
-        <Box sx={{ maxWidth: 600, mx: "auto", pt: 2, pb: 1 }}>
-            <Paper elevation={3} sx={{ borderRadius: 2, overflow: "hidden", border: "1px solid rgba(255,255,255,0.08)" }}>
-                <Box sx={{ px: 2, py: 1, borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
-                    <Typography sx={{ fontSize: 12, letterSpacing: "0.15em", textTransform: "uppercase", color: "text.disabled" }}>
-                        Top 3 Leaderboard
-                    </Typography>
-                </Box>
-                {top3.map((player, rank) => (
-                    <Box
-                        key={rank}
-                        sx={{
-                            display: "flex",
-                            alignItems: "center",
-                            px: 2,
-                            py: rank === 0 ? 1.5 : 1,
-                            background: COLORS[rank].bg,
-                            borderBottom: rank < top3.length - 1 ? "1px solid rgba(255,255,255,0.06)" : "none",
-                        }}
-                    >
-                        <Typography sx={{
-                            fontSize: rank === 0 ? 14 : 12,
-                            fontWeight: 800,
-                            color: COLORS[rank].text,
-                            width: 32,
-                            flexShrink: 0,
-                            letterSpacing: "0.05em",
-                        }}>
-                            {RANKS[rank]}
-                        </Typography>
-                        <Typography sx={{
-                            flex: 1,
-                            fontSize: rank === 0 ? 15 : 13,
-                            fontWeight: rank === 0 ? 700 : 500,
-                            color: rank === 0 ? colors.goldBright : "text.primary",
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 0.5,
-                        }}>
-                            <UserHistoryLink username={player.username}>{player.displayName}</UserHistoryLink>
-                            {player.donationAmount > 0 && <DonorBadge amount={player.donationAmount} />}
-                            {rank === 0 && <FaCrown style={{ fontSize: 14, color: colors.gold, flexShrink: 0 }} />}
-                        </Typography>
-                        <Box sx={{ textAlign: "right" }}>
-                            {player.record && (
-                                <Typography sx={{ fontSize: 12, color: "text.secondary", lineHeight: 1.2 }}>
-                                    {player.record.wins}-{player.record.losses}{player.record.pushes ? `-${player.record.pushes}` : ""}
-                                </Typography>
-                            )}
-                            <Typography sx={{
-                                fontSize: rank === 0 ? 15 : 13,
-                                fontWeight: 700,
-                                color: COLORS[rank].text,
-                                lineHeight: 1.2,
-                            }}>
-                                {player.score > 0 ? `+${player.score}` : player.score} pts
+        <DashboardCard title="Top 3 Leaderboard">
+            {top3.map((player, rank) => {
+                const leader = rank === 0;
+                const style = RANK_STYLES[rank];
+                return (
+                    <DashboardCardRow
+                        key={player.username || rank}
+                        player={player}
+                        sx={{ py: leader ? 1.5 : 1, background: style.bg }}
+                        nameSx={leader ? { fontSize: 15, fontWeight: 700, color: colors.goldBright } : undefined}
+                        leading={
+                            <Typography sx={{ fontSize: leader ? 14 : 12, fontWeight: 800, color: style.text, width: 24, flexShrink: 0, letterSpacing: "0.05em" }}>
+                                #{rank + 1}
                             </Typography>
-                        </Box>
-                    </Box>
-                ))}
-            </Paper>
-        </Box>
+                        }
+                        nameSuffix={leader && <FaCrown aria-label="Leader" style={{ fontSize: 14, color: colors.gold, flexShrink: 0 }} />}
+                        trailing={
+                            <Box sx={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
+                                {player.record && (
+                                    <Typography sx={{ fontSize: 12, color: "text.secondary", lineHeight: 1.2 }}>
+                                        {formatRecord(player.record)}
+                                    </Typography>
+                                )}
+                                <Typography sx={{ fontSize: leader ? 15 : 13, fontWeight: 700, color: style.text, lineHeight: 1.2 }}>
+                                    {formatScore(player.score)}
+                                </Typography>
+                            </Box>
+                        }
+                    />
+                );
+            })}
+        </DashboardCard>
     );
 };
 

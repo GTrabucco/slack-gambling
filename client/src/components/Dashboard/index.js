@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import './style.css'
 import { useAuth0 } from "@auth0/auth0-react";
 import Divider from "@mui/material/Divider";
+import Stack from "@mui/material/Stack";
 import StevenNotification from "../StevenNotification";
 import StevenPayPopup from "../StevenPayPopup";
 import StevenBetCard from "../StevenBetCard";
@@ -94,16 +95,17 @@ const Dashboard = () => {
         setMessage={() => { setMessage(""); setError(""); }}
         type={errors ? "error" : "success"}
       />
-      <br />
       <StevenPayPopup
         showVenmo={showVenmo}
         setShowVenmo={setShowVenmo}
         setMessage={setMessage}
         user={user}
       />
-      <TopLeaderboard />
-      <PerfectWeekWatch />
-      <WinlessWeekWatch />
+      <Stack spacing={2} sx={{ maxWidth: 600, mx: "auto", pt: 3, "&:empty": { display: "none" } }}>
+        <TopLeaderboard />
+        <PerfectWeekWatch />
+        <WinlessWeekWatch />
+      </Stack>
       <Divider sx={{ my: 2 }} />
       <StevenBetCard
         selectedPicks={selectedPicks}
