@@ -30,6 +30,8 @@ process.on('unhandledRejection', (reason) => {
 });
 
 const app = express();
+// Heroku sits behind one proxy hop; trust it so req.ip (and rate limiting) uses the real client IP.
+app.set("trust proxy", 1);
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
