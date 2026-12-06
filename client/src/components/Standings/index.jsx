@@ -7,7 +7,7 @@ import FormLabel from "@mui/material/FormLabel";
 import Typography from "@mui/material/Typography";
 import MuiLink from "@mui/material/Link";
 import './style.css';
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import { useAuth0 } from "@auth0/auth0-react";
 import { colors } from "../../theme";
 import userService from "../../services/userService";

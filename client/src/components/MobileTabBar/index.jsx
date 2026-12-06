@@ -1,7 +1,7 @@
 import Paper from "@mui/material/Paper";
 import BottomNavigation from "@mui/material/BottomNavigation";
 import BottomNavigationAction from "@mui/material/BottomNavigationAction";
-import { useNavigate, useLocation } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router";
 import { BsHouseDoor, BsClockHistory } from "react-icons/bs";
 import { IoPodiumOutline } from "react-icons/io5";
 import { ImStatsDots } from "react-icons/im";

@@ -5,7 +5,7 @@ import Box from "@mui/material/Box";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { useAuth0 } from '@auth0/auth0-react';
-import { useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router';
 import StevenButton from "../Common/StevenButton";
 import issueService from "../../services/issueService";
 

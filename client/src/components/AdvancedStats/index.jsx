@@ -1,4 +1,4 @@
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import { Card, CardContent, Typography, Grid, Box } from "@mui/material";
 import { styled } from "@mui/material/styles";
 
