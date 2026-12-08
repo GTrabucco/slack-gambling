@@ -16,6 +16,7 @@ const AdvancedStats = () => {
         { id: 9, title: 'Prime Time vs Day', description: 'Compare prime-time picks to daytime games.', link: "/primetimevsday" },
         { id: 10, title: 'Worst Beats', description: 'Scatter of every bet by points off vs. bettors swung, to find the worst beats each week.', link: "/worstbeats" },
         { id: 11, title: 'Lazy Tax', description: 'Records if picks had been updated when the line moved in your favor.', link: "/lazytax" },
+        { id: 12, title: 'Early Bird', description: 'Wins and pushes players only got because they beat the closing line.', link: "/earlybird" },
     ];
 
     const TeamCard = styled(Card)(({ theme }) => ({

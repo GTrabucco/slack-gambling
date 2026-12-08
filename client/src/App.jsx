@@ -34,6 +34,7 @@ import TotalsBands from "./components/AdvancedStats/TotalsBands";
 import PrimeTimeVsDay from "./components/AdvancedStats/PrimeTimeVsDay";
 import SharpReport from "./components/AdvancedStats/SharpReport";
 import LazyTax from "./components/AdvancedStats/LazyTax";
+import EarlyBird from "./components/AdvancedStats/EarlyBird";
 import WorstBeats from "./components/AdvancedStats/WorstBeats";
 if (import.meta.env.PROD) disableReactDevTools();
 
@@ -74,6 +75,7 @@ function App() {
         <Route path="/sharpreport" element={<AuthenticationGuard component={SharpReport} /> } />
         <Route path="/worstbeats" element={<AuthenticationGuard component={WorstBeats} /> } />
         <Route path="/lazytax" element={<AuthenticationGuard component={LazyTax} /> } />
+        <Route path="/earlybird" element={<AuthenticationGuard component={EarlyBird} /> } />
 
         <Route element={<AdminRoute />}>
           <Route path="/calculatescoring" element={<AuthenticationGuard component={CalculateScoring} /> } />
