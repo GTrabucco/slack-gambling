@@ -60,7 +60,7 @@ export function gradePickAtLine(pick, rawLine, homeScore, awayScore) {
 
 // Which side of CLV a report looks at.
 //   NEGATIVE ("Lazy Tax"): the line closed better for the player than the line they took.
-//   POSITIVE ("Early Bird"): the player's line beat where the game closed.
+//   POSITIVE ("Beat the Close"): the player's line beat where the game closed.
 export const CLV_SIDE = { NEGATIVE: -1, POSITIVE: 1 };
 
 // Picks on the given side of CLV, with their CLV details. Picks without a closing line

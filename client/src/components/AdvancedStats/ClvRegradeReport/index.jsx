@@ -48,7 +48,7 @@ const combineSeasons = (rows) => {
   return Object.values(byUser);
 };
 
-// Shared page for the CLV re-grade reports (Lazy Tax, Early Bird). Rows come from
+// Shared page for the CLV re-grade reports (Lazy Tax, Beat the Close). Rows come from
 // buildClvRegradeRows on the server: actual record vs. record at the closing line,
 // `points` (how far the record moves) and `lines` (picks on the report's side of CLV).
 const ClvRegradeReport = ({

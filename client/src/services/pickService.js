@@ -13,10 +13,10 @@ const pickService = {
         return apiClient.get('/api/lazy-tax-report', { params });
     },
 
-    getEarlyBirdReport: async (season) => {
+    getBeatTheCloseReport: async (season) => {
         const params = {};
         if (season && season !== 'All') params.season = season;
-        return apiClient.get('/api/early-bird-report', { params });
+        return apiClient.get('/api/beat-the-close-report', { params });
     },
 
     getWorstBeatsReport: async (season) => {

@@ -255,12 +255,12 @@ const weeklyResultsCache = new Map();
 // computed response per season and invalidate whenever a pick is graded/edited/deleted.
 const worstBeatsReportCache = new Map();
 const lazyTaxReportCache = new Map();
-const earlyBirdReportCache = new Map();
+const beatTheCloseReportCache = new Map();
 // Called whenever picks are graded or edited; clears every report cache derived from pick results.
 function invalidateWorstBeatsCache() {
     worstBeatsReportCache.clear();
     lazyTaxReportCache.clear();
-    earlyBirdReportCache.clear();
+    beatTheCloseReportCache.clear();
 }
 
 async function getCachedWeeklyResults(season, weekType, week) {
@@ -2133,7 +2133,7 @@ app.get('/api/sharp-report', async (req, res) => {
     }
 });
 
-// Shared handler for the CLV re-grade reports (Lazy Tax, Early Bird): each user's record as
+// Shared handler for the CLV re-grade reports (Lazy Tax, Beat the Close): each user's record as
 // graded vs. their record if every pick on one side of CLV had been taken at the closing line.
 // See buildClvRegradeRows in clvreport.js. Returns one row per (season, user).
 function clvRegradeReportHandler({ side, cache, name }) {
@@ -2191,10 +2191,10 @@ app.get('/api/lazy-tax-report', clvRegradeReportHandler({
     side: CLV_SIDE.NEGATIVE, cache: lazyTaxReportCache, name: 'lazy tax',
 }));
 
-// "Early Bird": picks that beat the closing line (positive CLV);
+// "Beat the Close": picks that beat the closing line (positive CLV);
 // points = what the player only won because they got the better number early.
-app.get('/api/early-bird-report', clvRegradeReportHandler({
-    side: CLV_SIDE.POSITIVE, cache: earlyBirdReportCache, name: 'early bird',
+app.get('/api/beat-the-close-report', clvRegradeReportHandler({
+    side: CLV_SIDE.POSITIVE, cache: beatTheCloseReportCache, name: 'beat the close',
 }));
 
 // Groups graded picks by (season, week, game, side) — e.g. "Chiefs -3.5" or "Over 44.5" —

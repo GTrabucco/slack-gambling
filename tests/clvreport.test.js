@@ -55,7 +55,7 @@ describe('gradePickAtLine', () => {
     });
 });
 
-describe('Early Bird report (positive CLV)', () => {
+describe('Beat the Close report (positive CLV)', () => {
     it('counts a win the closing line would have turned into a loss as 2 points gained', () => {
         const p = pick({ type: 'favorite', text: `${HOME} -3`, value: -3, result: 1 });
         const [row] = report([p], { home_spread: -4.5 }, CLV_SIDE.POSITIVE);
