@@ -1,4 +1,6 @@
 .medal {
   display: block;
-  width: 3em;
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
 }

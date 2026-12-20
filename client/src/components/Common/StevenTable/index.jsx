@@ -27,7 +27,7 @@ export const StevenTable = ({ children, size = "small", ...props }) => (
 export const StevenTableHead = styled(TableHead)(() => ({
     "& .MuiTableCell-head": {
         backgroundColor: "rgba(255,255,255,0.05)",
-        color: "rgba(255,255,255,0.5)",
+        color: "rgba(255,255,255,0.6)",
         fontSize: 11,
         fontWeight: 700,
         letterSpacing: "0.1em",
