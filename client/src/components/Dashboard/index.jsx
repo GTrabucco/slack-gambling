@@ -7,12 +7,22 @@ import StevenNotification from "../StevenNotification";
 import StevenPayPopup from "../StevenPayPopup";
 import StevenBetCard from "../StevenBetCard";
 import StevenGameList from "../StevenGameList";
-import GotwReveal from "../GotwReveal";
+import { MOBILE_TAB_BAR_HEIGHT } from "../MobileTabBar";
 import TopLeaderboard from "../TopLeaderboard";
 import PerfectWeekWatch from "../PerfectWeekWatch";
 import WinlessWeekWatch from "../WinlessWeekWatch";
 import userService from "../../services/userService";
 import { getPickChanges } from "../../utils/pickChanges";
+import { getGotwGameId } from "../../utils/gameOrder";
+
+// Toasts sit just above the floating Submit pill (and the mobile tab bar),
+// inside the thumb zone.
+const PILL_CLEARANCE = 48 + 12;
+const NOTIFICATION_OFFSET = {
+  xs: `calc(${MOBILE_TAB_BAR_HEIGHT + 12 + PILL_CLEARANCE}px + env(safe-area-inset-bottom))`,
+  sm: `calc(${MOBILE_TAB_BAR_HEIGHT + 12 + PILL_CLEARANCE}px + env(safe-area-inset-bottom))`,
+  md: `calc(${20 + PILL_CLEARANCE}px + env(safe-area-inset-bottom))`,
+};
 
 const Dashboard = () => {
   const [games, setGames] = useState([]);
@@ -22,6 +32,7 @@ const Dashboard = () => {
   const [showVenmo, setShowVenmo] = useState(false)
   const [message, setMessage] = useState("");
   const [donationAmount, setDonationAmount] = useState(0);
+  const [picksLoaded, setPicksLoaded] = useState(false);
   const { user } = useAuth0();
 
   const createUserDetails = async (e) => {
@@ -33,9 +44,8 @@ const Dashboard = () => {
         receiveSundayReminder: false,
         phoneNumber: ""
       });
-      setMessage('Updated User Details');
     } catch (error) {
-      setMessage('Error updating user details');
+      setError("Couldn't set up your account. Refresh to try again.");
     }
   };
 
@@ -58,7 +68,7 @@ const Dashboard = () => {
         setDonationAmount(Number(details?.donationAmount) || 0);
 
       } catch (error) {
-        setMessage('Error fetching user details');
+        setError("Couldn't load your account. Refresh to try again.");
       }
     };
 
@@ -88,12 +98,29 @@ const Dashboard = () => {
     return currentTime > targetTime
   }
 
+  // An empty My Picks row can jump to a game where that pick can still be made.
+  const gotwGame = games.find(g => g.gameId === getGotwGameId(games));
+  const canJumpTo = (type) => type === "gotw"
+    ? !!gotwGame && !gameStarted(gotwGame.commence_time)
+    : games.some(g => !gameStarted(g.commence_time));
+
+  const jumpToOpenGame = (type) => {
+    const card = type === "gotw"
+      ? document.querySelector('#gotw-card[data-open="true"]')
+      : document.querySelector('#game-picks-form [data-open="true"]:not(#gotw-card)');
+    if (!card) return;
+    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    card.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+    card.querySelector("button:not(:disabled)")?.focus({ preventScroll: true });
+  };
+
   return (
     <div className="dashboard-container">
       <StevenNotification
         message={errors || message}
         setMessage={() => { setMessage(""); setError(""); }}
         type={errors ? "error" : "success"}
+        bottomOffset={NOTIFICATION_OFFSET}
       />
       <StevenPayPopup
         showVenmo={showVenmo}
@@ -114,8 +141,10 @@ const Dashboard = () => {
         getCommenceTimeByGameId={getCommenceTimeByGameId}
         gameStarted={gameStarted}
         setTempPicks={setTempPicks}
+        loading={!picksLoaded}
+        canJumpTo={canJumpTo}
+        onJumpToOpenGame={jumpToOpenGame}
       />
-      <GotwReveal games={games} gameStarted={gameStarted} />
       <Divider sx={{ my: 2 }} />
       <StevenGameList 
         tempPicks={tempPicks}
@@ -130,6 +159,7 @@ const Dashboard = () => {
         getCommenceTimeByGameId={getCommenceTimeByGameId}
         games={games}
         setGames={setGames}
+        setPicksLoaded={setPicksLoaded}
       />
     </div>
   );

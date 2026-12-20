@@ -4,7 +4,7 @@ import Skeleton from "@mui/material/Skeleton";
 import Typography from "@mui/material/Typography";
 import { FaCrown } from "react-icons/fa";
 import apiClient from "../../services/apiClient";
-import DashboardCard, { DashboardCardRow } from "../Common/DashboardCard";
+import DashboardCard, { DashboardCardMessage, DashboardCardRow } from "../Common/DashboardCard";
 import { formatRecord } from "../../utils/formatRecord";
 import { colors } from "../../theme";
 
@@ -19,13 +19,18 @@ const formatScore = (score) => `${score > 0 ? `+${score}` : score} pts`;
 const TopLeaderboard = () => {
     const [top3, setTop3] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [failed, setFailed] = useState(false);
 
-    useEffect(() => {
+    const load = () => {
+        setLoading(true);
+        setFailed(false);
         apiClient.get("/api/leaderboard")
             .then(res => setTop3((res.data || []).slice(0, 3)))
-            .catch(() => {})
+            .catch(() => setFailed(true))
             .finally(() => setLoading(false));
-    }, []);
+    };
+
+    useEffect(load, []);
 
     if (loading) {
         return (
@@ -37,6 +42,14 @@ const TopLeaderboard = () => {
                         <Skeleton variant="text" width={48} />
                     </Box>
                 ))}
+            </DashboardCard>
+        );
+    }
+
+    if (failed) {
+        return (
+            <DashboardCard title="Top 3 Leaderboard">
+                <DashboardCardMessage onRetry={load}>Couldn't load the standings.</DashboardCardMessage>
             </DashboardCard>
         );
     }

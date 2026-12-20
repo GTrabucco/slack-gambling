@@ -2,6 +2,7 @@ import { useId } from "react";
 import Box from "@mui/material/Box";
 import Paper from "@mui/material/Paper";
 import Typography from "@mui/material/Typography";
+import Button from "@mui/material/Button";
 import DonorBadge from "../DonorBadge";
 import UserHistoryLink from "../UserHistoryLink";
 
@@ -47,6 +48,18 @@ export const DashboardCardRow = ({ leading, player, nameSuffix, trailing, sx, na
             {nameSuffix}
         </Typography>
         {trailing}
+    </Box>
+);
+
+// A card row for "couldn't load" (with Retry) and similar one-line messages.
+export const DashboardCardMessage = ({ children, onRetry }) => (
+    <Box component="li" role={onRetry ? "alert" : undefined} sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1, px: 2, py: 0.5, minHeight: 44 }}>
+        <Typography sx={{ fontSize: 13, color: "text.secondary" }}>{children}</Typography>
+        {onRetry && (
+            <Button size="small" onClick={onRetry} sx={{ textTransform: "none", fontWeight: 600, minHeight: 36 }}>
+                Retry
+            </Button>
+        )}
     </Box>
 );
 

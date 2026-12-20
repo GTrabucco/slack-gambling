@@ -37,10 +37,11 @@ const mockApi = () => {
 const user = { name: 'player@example.com', email: 'player@example.com' };
 
 // Mirrors how Dashboard owns the shared pick state.
-const Harness = ({ onMessage = () => {}, onError = () => {} }) => {
+const Harness = ({ onMessage = () => {}, onError = () => {}, onJump = () => {} }) => {
   const [g, setGames] = useState([]);
   const [selectedPicks, setSelectedPicks] = useState([]);
   const [tempPicks, setTempPicks] = useState([]);
+  const [picksLoaded, setPicksLoaded] = useState(false);
   const gameStarted = (t) => new Date() > new Date(t);
   const getCommenceTimeByGameId = (id) => g.find(x => x.gameId === id)?.commence_time;
   return (
@@ -52,6 +53,9 @@ const Harness = ({ onMessage = () => {}, onError = () => {} }) => {
         getCommenceTimeByGameId={getCommenceTimeByGameId}
         gameStarted={gameStarted}
         setTempPicks={setTempPicks}
+        loading={!picksLoaded}
+        canJumpTo={() => g.some(x => !gameStarted(x.commence_time))}
+        onJumpToOpenGame={onJump}
       />
       <StevenGameList
         tempPicks={tempPicks}
@@ -66,6 +70,7 @@ const Harness = ({ onMessage = () => {}, onError = () => {} }) => {
         getCommenceTimeByGameId={getCommenceTimeByGameId}
         games={g}
         setGames={setGames}
+        setPicksLoaded={setPicksLoaded}
       />
     </>
   );
@@ -122,7 +127,7 @@ describe('submit flow', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Jacksonville Jaguars +2.5, Underdog' }));
     fireEvent.click(screen.getByRole('button', { name: /Submit 1 change/ }));
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText("You're submitting 1 of 5. Each missing pick counts as −1.")).toBeInTheDocument();
+    expect(within(dialog).getByText("You're submitting 1 of 5. Every missing pick is −1, so don't leave points on the table.")).toBeInTheDocument();
     expect(within(dialog).getAllByText('No pick (counts as −1)')).toHaveLength(4);
     expect(within(dialog).getByRole('button', { name: 'Submit 1 of 5' })).toBeInTheDocument();
   });
@@ -154,7 +159,7 @@ describe('staged picks survive a reload', () => {
     }));
     render(<Harness onMessage={onMessage} />);
     await waitFor(() => expect(screen.getByRole('button', { name: 'Jacksonville Jaguars +2.5, Underdog' })).toHaveAttribute('aria-pressed', 'true'));
-    expect(onMessage).toHaveBeenCalledWith("Restored 1 unsubmitted change. Submit when you're ready.");
+    expect(onMessage).toHaveBeenCalledWith("Found a change you never submitted. It doesn't count until you hit Submit.");
   });
 
   test('saves staged changes as they happen', async () => {
@@ -175,5 +180,55 @@ describe('My Picks remove', () => {
     expect(apiClient.post).not.toHaveBeenCalled();
     expect(screen.getByText('Will be removed')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Undo Underdog change' })).toBeInTheDocument();
+  });
+});
+
+describe('loading, empty and error states', () => {
+  test('shows a retry when the games fail to load, and recovers', async () => {
+    const ok = apiClient.get.getMockImplementation();
+    apiClient.get.mockImplementation((url, config) =>
+      url === '/api/games' ? Promise.reject(new Error('offline')) : ok(url, config));
+    render(<Harness />);
+    expect(await screen.findByText("Couldn't load this week's games.")).toBeInTheDocument();
+    apiClient.get.mockImplementation(ok);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('button', { name: 'Jacksonville Jaguars +2.5, Underdog' })).toBeInTheDocument();
+  });
+
+  test('explains an empty slate and hides the Submit bar', async () => {
+    games = [];
+    render(<Harness />);
+    expect(await screen.findByText('No games on the board yet.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /picks saved/ })).toBeNull();
+  });
+
+  test('empty My Picks rows jump to an open game', async () => {
+    const onJump = vi.fn();
+    render(<Harness onJump={onJump} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Pick an underdog' }));
+    expect(onJump).toHaveBeenCalledWith('dog');
+    expect(screen.getByRole('button', { name: 'Pick the GOTW' })).toBeInTheDocument();
+  });
+});
+
+describe('game-day status', () => {
+  test('shows a lock countdown inside two hours of kickoff', async () => {
+    games = makeGames().map(g => g.gameId === 'g-open2' ? { ...g, commence_time: at(0.5) } : g);
+    render(<Harness />);
+    expect(await screen.findByText(/^Locks in (29|30)m$/)).toBeInTheDocument();
+    // The game three hours out shows no countdown.
+    expect(screen.getAllByText(/^Locks in/)).toHaveLength(1);
+  });
+
+  test('a picked tile shows whether it is covering while the game is live', async () => {
+    games = makeGames().map(g => g.gameId === 'g-open2' ? { ...g, commence_time: at(-1) } : g);
+    savedPicks = [{ gameId: 'g-open2', homeTeam: 'Buffalo Bills', awayTeam: 'Jacksonville Jaguars', type: 'dog', value: 2.5, text: 'Jacksonville Jaguars +2.5' }];
+    const ok = apiClient.get.getMockImplementation();
+    apiClient.get.mockImplementation((url, config) => url === '/api/live-scores'
+      ? Promise.resolve({ data: { games: [{ away_team: 'Jacksonville Jaguars', home_team: 'Buffalo Bills', state: 'in', is_completed: false, status_short_detail: '3rd 2:00', away_score: 17, home_score: 21 }] } })
+      : ok(url, config));
+    render(<Harness />);
+    expect(await screen.findByText('Down 1.5')).toBeInTheDocument();
+    expect(screen.getByText('Updated just now')).toBeInTheDocument();
   });
 });

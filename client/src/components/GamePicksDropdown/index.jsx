@@ -7,6 +7,7 @@ import { BsChevronDown } from "react-icons/bs";
 import ResultIcon from "../Common/ResultIcon";
 import UserHistoryLink from "../Common/UserHistoryLink";
 import { resultColors } from "../../theme";
+import { liveStatus } from "../../utils/liveCover";
 
 const TYPE_ORDER = ["favorite", "dog", "over", "under", "gotw"];
 const TYPE_LABELS = { favorite: "Fav", dog: "Dog", over: "Over", under: "Under", gotw: "GOTW" };
@@ -25,20 +26,6 @@ const describePick = (pick, homeTeam, awayTeam) => {
     const team = text.startsWith(homeTeam) ? homeTeam : text.startsWith(awayTeam) ? awayTeam : null;
     const short = (team || text).split(" ").pop();
     return { side: team === homeTeam ? "home" : team === awayTeam ? "away" : null, label: `${short} ${formatLine(pick.value)}` };
-};
-
-// While a game is live: is this pick currently winning (1), losing (-1) or pushing (0)?
-const liveStatus = (side, value, liveScore) => {
-    const home = parseFloat(liveScore?.home_score);
-    const away = parseFloat(liveScore?.away_score);
-    const line = parseFloat(value);
-    if (!side || isNaN(home) || isNaN(away) || isNaN(line)) return null;
-    let margin;
-    if (side === "over") margin = home + away - line;
-    else if (side === "under") margin = line - (home + away);
-    else if (side === "home") margin = home + line - away;
-    else margin = away + line - home;
-    return Math.sign(margin);
 };
 
 const LIVE_LABELS = { 1: "Covering", [-1]: "Not covering", 0: "Push" };

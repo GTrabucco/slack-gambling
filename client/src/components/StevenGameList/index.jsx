@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Box from "@mui/material/Box";
 import Paper from "@mui/material/Paper";
 import Typography from "@mui/material/Typography";
+import Skeleton from "@mui/material/Skeleton";
 import Dialog from "@mui/material/Dialog";
 import DialogTitle from "@mui/material/DialogTitle";
 import DialogContent from "@mui/material/DialogContent";
@@ -20,7 +21,8 @@ import GamePicksDropdown from "../GamePicksDropdown";
 import { colors } from "../../theme";
 import { getPickChanges, PICK_TYPES, pickTypeLabel } from "../../utils/pickChanges";
 import { clearStagedPicks, loadStagedPicks, mergeStagedPicks, saveStagedPicks } from "../../utils/stagedPicks";
-import { orderGameEntries } from "../../utils/gameOrder";
+import { getGotwGameId, orderGameEntries } from "../../utils/gameOrder";
+import { describeLiveMargin, liveMargin } from "../../utils/liveCover";
 import gameService from "../../services/gameService";
 import pickService from "../../services/pickService";
 import apiClient from "../../services/apiClient";
@@ -36,6 +38,22 @@ const formatLineValue = (val) => {
     return n > 0 ? `+${n}` : `${n}`;
 };
 
+const MINUTE = 60 * 1000;
+const COUNTDOWN_WINDOW = 2 * 60 * MINUTE;  // show "Locks in" this close to kickoff
+const URGENT_WINDOW = 60 * MINUTE;         // emphasize it inside the last hour
+const SCORES_STALE_AFTER = 3 * MINUTE;     // scores poll every minute
+
+// "23m", "1h 5m", "2h".
+const formatDuration = (ms) => {
+    const minutes = Math.max(1, Math.ceil(ms / MINUTE));
+    if (minutes < 60) return `${minutes}m`;
+    const h = Math.floor(minutes / 60);
+    const m = minutes % 60;
+    return m ? `${h}h ${m}m` : `${h}h`;
+};
+
+const formatAgo = (ms) => (ms < MINUTE ? "just now" : `${Math.floor(ms / MINUTE)}m ago`);
+
 const StevenGameList = ({ tempPicks,
     setMessage,
     gameStarted,
@@ -47,7 +65,8 @@ const StevenGameList = ({ tempPicks,
     setSelectedPicks,
     getCommenceTimeByGameId,
     games,
-    setGames
+    setGames,
+    setPicksLoaded = () => {},
 }) => {
     const [selectedGameId, setSelectedGameId] = useState()
     const [selectedGame, setSelectedGame] = useState(null)
@@ -62,13 +81,18 @@ const StevenGameList = ({ tempPicks,
     const [submitting, setSubmitting] = useState(false)
     const [stagedHydrated, setStagedHydrated] = useState(false)
     const [showFinals, setShowFinals] = useState(false)
+    const [gamesStatus, setGamesStatus] = useState("loading")  // loading | ready | error
+    const [liveScoresUpdatedAt, setLiveScoresUpdatedAt] = useState(null)
+    const [now, setNow] = useState(() => Date.now())
+    const mountedRef = useRef(true)
+    const gamesLoadedRef = useRef(false)
     const isAdmin = user?.email?.toLowerCase() === "giulian.trabucco@gmail.com";
     const canViewPublicBetting = isAdmin || (publicBettingThreshold != null && donationAmount >= publicBettingThreshold);
 
     useEffect(() => {
-        featureAccessService.getSettings().then(s => {
-            setPublicBettingThreshold(s.publicBettingThreshold);
-        });
+        featureAccessService.getSettings()
+            .then(s => setPublicBettingThreshold(s?.publicBettingThreshold ?? null))
+            .catch(() => { });
     }, []);
 
     const fetchLiveScores = async () => {
@@ -80,6 +104,7 @@ const StevenGameList = ({ tempPicks,
                 scoreMap[`${game.away_team}@${game.home_team}`] = game;
             }
             setLiveScores(scoreMap);
+            setLiveScoresUpdatedAt(Date.now());
         } catch (_) { }
     };
 
@@ -110,40 +135,48 @@ const StevenGameList = ({ tempPicks,
             setRecords(res.data || {});
         } catch (_) { }
     };
+    // A failed background refresh keeps the last lines on screen; only a
+    // failed first load shows the error state.
+    const fetchGames = async () => {
+        try {
+            const response = await gameService.getGames();
+            const data = Array.isArray(response.data) ? response.data : [];
+            setGames(data);
+            gamesLoadedRef.current = true;
+            setGamesStatus("ready");
+            return data;
+        } catch (error) {
+            if (!gamesLoadedRef.current) setGamesStatus("error");
+            return null;
+        }
+    };
+
+    // Once this week's games and saved picks are in, bring back any picks
+    // staged before the tab was closed or evicted.
+    const loadAndRestore = async () => {
+        setGamesStatus(gamesLoadedRef.current ? "ready" : "loading");
+        const [gamesData, saved] = await Promise.all([fetchGames(), fetchPicks()]);
+        if (!mountedRef.current || !gamesData || !saved) return;
+        const restored = mergeStagedPicks({
+            stored: loadStagedPicks(user.name),
+            saved,
+            games: gamesData,
+            gameStarted,
+        });
+        if (restored) {
+            const n = getPickChanges(saved, restored).count;
+            setTempPicks(restored);
+            setMessage(n === 1
+                ? "Found a change you never submitted. It doesn't count until you hit Submit."
+                : `Found ${n} changes you never submitted. They don't count until you hit Submit.`);
+        } else {
+            clearStagedPicks(user.name);
+        }
+        setStagedHydrated(true);
+    };
+
     useEffect(() => {
-        let cancelled = false;
-        const fetchGames = async () => {
-            try {
-                const response = await gameService.getGames();
-                setGames(response.data);
-                return response.data;
-            } catch (error) {
-                setError('Error fetching games');
-                return null;
-            }
-        };
-
-        // Once this week's games and saved picks are in, bring back any picks
-        // staged before the tab was closed or evicted.
-        const loadAndRestore = async () => {
-            const [gamesData, saved] = await Promise.all([fetchGames(), fetchPicks()]);
-            if (cancelled || !gamesData || !saved) return;
-            const restored = mergeStagedPicks({
-                stored: loadStagedPicks(user.name),
-                saved,
-                games: gamesData,
-                gameStarted,
-            });
-            if (restored) {
-                const n = getPickChanges(saved, restored).count;
-                setTempPicks(restored);
-                setMessage(`Restored ${n} unsubmitted ${n === 1 ? "change" : "changes"}. Submit when you're ready.`);
-            } else {
-                clearStagedPicks(user.name);
-            }
-            setStagedHydrated(true);
-        };
-
+        mountedRef.current = true;
         loadAndRestore();
         fetchRecords();
         fetchLiveScores();
@@ -152,9 +185,12 @@ const StevenGameList = ({ tempPicks,
 
         // Refresh lines every 2 minutes (hits your own DB, not ESPN directly)
         const gamesInterval = setInterval(fetchGames, 2 * 60 * 1000);
+        // Keeps lock countdowns and "updated Xm ago" current.
+        const clock = setInterval(() => setNow(Date.now()), 30 * 1000);
         return () => {
-            cancelled = true;
+            mountedRef.current = false;
             clearInterval(gamesInterval);
+            clearInterval(clock);
         };
     }, [])
 
@@ -192,10 +228,12 @@ const StevenGameList = ({ tempPicks,
             new Date(g.commence_time).toLocaleDateString('en-CA', { timeZone: 'America/New_York' })
         ))];
         let cancelled = false;
-        Promise.all(dates.map(d => publicBettingService.getConsensus(d))).then(results => {
-            if (cancelled) return;
-            setPublicBetting(results.flat());
-        });
+        Promise.all(dates.map(d => publicBettingService.getConsensus(d)))
+            .then(results => {
+                if (cancelled) return;
+                setPublicBetting(results.flat());
+            })
+            .catch(() => { });
         return () => { cancelled = true; };
     }, [canViewPublicBetting, games]);
 
@@ -209,8 +247,10 @@ const StevenGameList = ({ tempPicks,
             }
             return response.data ?? [];
         } catch (error) {
-            setError('Error fetching picks');
+            setError("Couldn't load your picks. Refresh to try again.");
             return null;
+        } finally {
+            setPicksLoaded(true);
         }
     };
 
@@ -229,8 +269,7 @@ const StevenGameList = ({ tempPicks,
             await fetchPicks();
             fetchAllPicks();
             setShowConfirm(false);
-            setMessage("Successfully Submitted Picks");
-            window.scrollTo({ top: 0, behavior: "smooth" });
+            setMessage("Picks are in. Good luck, you'll need it.");
         } catch (error) {
             setShowConfirm(false);
             const reason = error?.response?.data?.error;
@@ -265,7 +304,7 @@ const StevenGameList = ({ tempPicks,
 
     const updatePick = (gameId, homeTeam, awayTeam, type, value, text, commenceTime) => {
         if (gameStarted(commenceTime)) {
-            setError("Game Already Started");
+            setError("Too late. That game already kicked off.");
             return;
         }
 
@@ -273,7 +312,7 @@ const StevenGameList = ({ tempPicks,
         if (existingPick) {
             const existingPickCommenceTime = getCommenceTimeByGameId(existingPick.gameId);
             if (existingPickCommenceTime && gameStarted(existingPickCommenceTime)) {
-                setError(`You already selected a ${type} in a game that has started`);
+                setError(`Your ${pickTypeLabel(type).toLowerCase()} is riding on a game that already kicked off, so it's locked.`);
                 return;
             }
         }
@@ -335,9 +374,7 @@ const StevenGameList = ({ tempPicks,
             return [...prevState, { gameId, homeTeam, awayTeam, type, value, text }];
         });
     };
-    const gotwGameId = games.length > 0
-        ? (games.find(g => g.isGotw)?.gameId ?? [...games].sort((a, b) => new Date(b["commence_time"]) - new Date(a["commence_time"]))[0]["gameId"])
-        : null;
+    const gotwGameId = getGotwGameId(games);
 
     // A game is final once ESPN says so; without score data, assume it's over
     // four hours after kickoff.
@@ -357,6 +394,9 @@ const StevenGameList = ({ tempPicks,
     const pendingCount = getPickChanges(selectedPicks, tempPicks).count;
     const pickedCount = tempPicks.length;
     const missingCount = PICK_TYPES.length - pickedCount;
+    // Nothing to submit and nothing left to pick: no need for the Submit bar.
+    const showSubmitBar = gamesStatus === "ready" &&
+        (pendingCount > 0 || games.some(g => !gameStarted(g.commence_time)));
 
     const renderGameCard = ({ game, isGotw }) => {
         let home_team = game["home_team"];
@@ -456,19 +496,39 @@ const StevenGameList = ({ tempPicks,
         const underLineMoved = lineHasMoved(underPickForClass, under);
 
         const cardId = `${isGotw ? "gotw-" : ""}${gameIdStr}`;
+
+        // While the game is on, a picked option shows how it stands right now.
+        const isLive = hasScore && !isCompleted;
+        const liveCover = (side, pick) => {
+            if (!isLive || !pick) return null;
+            const margin = liveMargin(side, pick.value, liveScore);
+            return margin == null ? null : { sign: Math.sign(margin), text: describeLiveMargin(margin) };
+        };
+        const awayCover = liveCover("away", away_picked);
+        const homeCover = liveCover("home", home_picked);
+        const totalCover = liveCover("over", overPickForClass) ?? liveCover("under", underPickForClass);
+        const totalCoverLabel = overPickForClass ? "Over" : "Under";
+        const coverClass = (cover) => cover ? `live-cover-${cover.sign > 0 ? "up" : cover.sign < 0 ? "down" : "push"}` : "";
+
+        const msToKickoff = new Date(commenceTime).getTime() - now;
+        const showCountdown = !isLocked && msToKickoff <= COUNTDOWN_WINDOW;
+        const scoresAge = liveScoresUpdatedAt ? now - liveScoresUpdatedAt : null;
+        const scoresStale = isLive && scoresAge != null && scoresAge > SCORES_STALE_AFTER;
         const gotwSuffix = isGotw ? ", Game of the Week" : "";
 
         // Real buttons so picks work from a keyboard and read correctly to a
         // screen reader; aria-pressed carries the picked state.
-        const renderTeamButton = ({ side, team, logo, spread, pick, pickClass, lineMoved, type, value, text }) => {
+        const renderTeamButton = ({ side, team, logo, spread, pick, pickClass, lineMoved, cover, type, value, text }) => {
             const noteId = `${cardId}-${side}-moved`;
+            const coverId = `${cardId}-${side}-cover`;
+            const describedBy = [lineMoved && noteId, cover && coverId].filter(Boolean).join(" ") || undefined;
             return (
                 <button
                     type="button"
-                    className={`team-container ${pickClass}`}
+                    className={`team-container ${pickClass} ${coverClass(cover)}`}
                     aria-pressed={!!pick}
                     aria-label={`${team} ${formatLineValue(spread)}, ${pickTypeLabel(type)}`}
-                    aria-describedby={lineMoved ? noteId : undefined}
+                    aria-describedby={describedBy}
                     disabled={isLocked}
                     onClick={() => updatePick(game["gameId"], home_team, away_team, type, value, text, commenceTime)}
                 >
@@ -477,6 +537,7 @@ const StevenGameList = ({ tempPicks,
                     <span className="team-record">{records[team] ?? ""}</span>
                     <span className="team-name">{team}</span>
                     <b>{formatLineValue(spread)}</b>
+                    {cover && <span id={coverId} className="live-cover">{cover.text}</span>}
                     {lineMoved && (
                         <span id={noteId} className="line-moved-note" title={`Line moved since you picked ${formatLineValue(pick.value)} — current line is ${formatLineValue(spread)}`}>
                             Line moved · you have {formatLineValue(pick.value)}
@@ -496,7 +557,7 @@ const StevenGameList = ({ tempPicks,
                     className={`total-btn ${pickClass ?? ""}`}
                     aria-pressed={!!pick}
                     aria-label={`${label} ${line}${gotwSuffix}`}
-                    aria-describedby={movedNoteVisible ? `${cardId}-total-moved` : undefined}
+                    aria-describedby={[movedNoteVisible && `${cardId}-total-moved`, pick && totalCover && `${cardId}-total-cover`].filter(Boolean).join(" ") || undefined}
                     disabled={isLocked}
                     onClick={() => updatePick(game["gameId"], home_team, away_team, isGotw ? "gotw" : kind, line, `${home_team} ${away_team} ${label} ${line}`, commenceTime)}
                 >
@@ -509,9 +570,12 @@ const StevenGameList = ({ tempPicks,
         return (
             <Paper
                 key={isGotw ? `gotw-${game["gameId"]}` : game["gameId"]}
+                id={isGotw ? "gotw-card" : undefined}
+                data-open={!isLocked}
                 className={isLocked ? "locked-card" : undefined}
                 sx={{
                     mb: 2.5,
+                    scrollMarginTop: 80,
                     ...(isGotw && {
                         border: `2px solid ${colors.gold}`,
                         boxShadow: "0 2px 16px rgba(212, 175, 55, 0.35)",
@@ -543,6 +607,19 @@ const StevenGameList = ({ tempPicks,
                             : `${dateObj.toLocaleDateString('en-US', { weekday: 'short' })}, ${dateObj.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })}`}
                     </Typography>
                     <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
+                        {showCountdown && (
+                            <Typography
+                                variant="body2"
+                                sx={{
+                                    fontSize: "0.8rem",
+                                    fontWeight: msToKickoff <= URGENT_WINDOW ? 700 : 500,
+                                    color: msToKickoff <= URGENT_WINDOW ? colors.lineMoved : "text.secondary",
+                                    fontVariantNumeric: "tabular-nums",
+                                }}
+                            >
+                                Locks in {formatDuration(msToKickoff)}
+                            </Typography>
+                        )}
                         {isLocked && (
                             <Typography
                                 variant="body2"
@@ -581,7 +658,7 @@ const StevenGameList = ({ tempPicks,
                     const nameSx = { fontSize: "0.75rem", fontWeight: 600, textAlign: "left", pr: 1, minWidth: 32 };
                     return (
                         <Box sx={{ overflowX: "auto", px: 1.5, pt: 1.5, pb: 0.5 }}>
-                            <Box component="table" sx={{ width: "100%", borderCollapse: "collapse" }}>
+                            <Box component="table" sx={{ width: "100%", borderCollapse: "collapse", opacity: scoresStale ? 0.6 : 1, transition: "opacity 0.3s" }}>
                                 <Box component="thead">
                                     <Box component="tr">
                                         <Box component="th" sx={nameSx} />
@@ -606,6 +683,19 @@ const StevenGameList = ({ tempPicks,
                                     ))}
                                 </Box>
                             </Box>
+                            {isLive && scoresAge != null && (
+                                <Typography
+                                    sx={{
+                                        fontSize: "0.7rem",
+                                        textAlign: "right",
+                                        pt: 0.5,
+                                        color: scoresStale ? colors.lineMoved : "text.secondary",
+                                        fontWeight: scoresStale ? 600 : 400,
+                                    }}
+                                >
+                                    {scoresStale ? `Scores may be behind · updated ${formatAgo(scoresAge)}` : `Updated ${formatAgo(scoresAge)}`}
+                                </Typography>
+                            )}
                         </Box>
                     );
                 })()}
@@ -618,6 +708,7 @@ const StevenGameList = ({ tempPicks,
                         pick: away_picked,
                         pickClass: awayPickClass,
                         lineMoved: awayLineMoved,
+                        cover: awayCover,
                         type: isGotw ? "gotw" : (away_spread_num > 0 ? "dog" : "favorite"),
                         value: away_spread_num > 0 ? underdog_spread : favorite_spread,
                         text: away_spread_num > 0 ? underdog : favorite,
@@ -630,6 +721,7 @@ const StevenGameList = ({ tempPicks,
                         pick: home_picked,
                         pickClass: homePickClass,
                         lineMoved: homeLineMoved,
+                        cover: homeCover,
                         type: isGotw ? "gotw" : (away_spread_num > 0 ? "favorite" : "dog"),
                         value: away_spread_num > 0 ? favorite_spread : underdog_spread,
                         text: away_spread_num > 0 ? favorite : underdog,
@@ -638,6 +730,11 @@ const StevenGameList = ({ tempPicks,
                         {renderTotalButton({ kind: "over", line: over, pick: overPickForClass, pickClass: overPickClass })}
                         <div className="over-text"><b>{over}</b></div>
                         {renderTotalButton({ kind: "under", line: under, pick: underPickForClass, pickClass: underPickClass })}
+                        {totalCover && (
+                            <span id={`${cardId}-total-cover`} className={`live-cover ${coverClass(totalCover)}`}>
+                                {totalCoverLabel} · {totalCover.text.charAt(0).toLowerCase() + totalCover.text.slice(1)}
+                            </span>
+                        )}
                         {(overLineMoved || underLineMoved) && (
                             <div
                                 id={`${cardId}-total-moved`}
@@ -684,11 +781,11 @@ const StevenGameList = ({ tempPicks,
 
             {/* Confirmation Modal */}
             <Dialog open={showConfirm} onClose={() => setShowConfirm(false)} maxWidth="xs" fullWidth>
-                <DialogTitle sx={{ fontWeight: 700 }}>Confirm Your Picks</DialogTitle>
+                <DialogTitle sx={{ fontWeight: 700 }}>Submit these picks?</DialogTitle>
                 <DialogContent dividers>
                     {missingCount > 0 && (
                         <Typography sx={{ fontSize: 14, color: colors.lineMoved, fontWeight: 600, mb: 1 }}>
-                            You're submitting {pickedCount} of 5. Each missing pick counts as −1.
+                            You're submitting {pickedCount} of 5. Every missing pick is −1, so don't leave points on the table.
                         </Typography>
                     )}
                     <List disablePadding>
@@ -739,7 +836,30 @@ const StevenGameList = ({ tempPicks,
                 </DialogActions>
             </Dialog>
 
-            <Box id="game-picks-form" sx={{ maxWidth: 600, mx: "auto" }}>
+            <Box id="game-picks-form" sx={{ maxWidth: 600, mx: "auto" }} aria-busy={gamesStatus === "loading"}>
+                {gamesStatus === "loading" && [0, 1, 2].map(i => (
+                    <Paper key={i} elevation={2} aria-hidden="true" sx={{ mb: 2.5, p: 1.5 }}>
+                        <Skeleton variant="text" width={110} />
+                        <Box sx={{ display: "flex", gap: 2, mt: 1 }}>
+                            <Skeleton variant="rounded" height={150} sx={{ flex: 1 }} />
+                            <Skeleton variant="rounded" height={150} sx={{ flex: 1 }} />
+                            <Skeleton variant="rounded" height={150} sx={{ flex: 1 }} />
+                        </Box>
+                    </Paper>
+                ))}
+                {gamesStatus === "error" && (
+                    <Paper elevation={2} role="alert" sx={{ mb: 2.5, p: 3, textAlign: "center" }}>
+                        <Typography sx={{ fontWeight: 600, mb: 0.5 }}>Couldn't load this week's games.</Typography>
+                        <Typography variant="body2" sx={{ color: "text.secondary", mb: 2 }}>Check your connection and try again.</Typography>
+                        <StevenButton onClick={loadAndRestore}>Try again</StevenButton>
+                    </Paper>
+                )}
+                {gamesStatus === "ready" && games.length === 0 && (
+                    <Paper elevation={2} sx={{ mb: 2.5, p: 3, textAlign: "center" }}>
+                        <Typography sx={{ fontWeight: 600, mb: 0.5 }}>No games on the board yet.</Typography>
+                        <Typography variant="body2" sx={{ color: "text.secondary" }}>Lines go up Tuesday morning. Go touch grass until then.</Typography>
+                    </Paper>
+                )}
                 {gameEntries.map(renderGameCard)}
                 {collapsedEntries.length > 0 && (
                     <>
@@ -759,7 +879,7 @@ const StevenGameList = ({ tempPicks,
                 )}
                 <Box sx={{ pb: 10 }} />
             </Box>
-            <Box sx={{
+            {showSubmitBar && <Box sx={{
                 position: "fixed",
                 // Sit above the mobile tab bar and the iPhone home indicator.
                 bottom: {
@@ -801,7 +921,7 @@ const StevenGameList = ({ tempPicks,
                         ? `${pickedCount} of 5 picks saved`
                         : `Submit ${pendingCount} ${pendingCount === 1 ? "change" : "changes"} (${pickedCount} of 5 picked)`}
                 </StevenButton>
-            </Box>
+            </Box>}
         </>
     );
 };

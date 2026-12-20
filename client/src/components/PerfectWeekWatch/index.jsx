@@ -2,19 +2,32 @@ import { useState, useEffect } from "react";
 import Typography from "@mui/material/Typography";
 import { FaFire } from "react-icons/fa";
 import apiClient from "../../services/apiClient";
-import DashboardCard, { DashboardCardRow } from "../Common/DashboardCard";
+import DashboardCard, { DashboardCardMessage, DashboardCardRow } from "../Common/DashboardCard";
 import { formatRecord } from "../../utils/formatRecord";
 import { colors } from "../../theme";
 
 const PerfectWeekWatch = () => {
     const [players, setPlayers] = useState([]);
+    const [failed, setFailed] = useState(false);
 
-    useEffect(() => {
+    const load = () => {
+        setFailed(false);
         apiClient.get("/api/perfect-week-watch")
             .then(res => setPlayers(res.data || []))
-            .catch(() => {});
-    }, []);
+            .catch(() => setFailed(true));
+    };
 
+    useEffect(load, []);
+
+    if (failed) {
+        return (
+            <DashboardCard title="Perfect Week Watch" accent="rgba(255,107,0,0.25)">
+                <DashboardCardMessage onRetry={load}>Couldn't load who's still perfect.</DashboardCardMessage>
+            </DashboardCard>
+        );
+    }
+
+    // Hidden until someone qualifies (3-0 or better / 0-3 or worse).
     if (players.length === 0) return null;
 
     return (

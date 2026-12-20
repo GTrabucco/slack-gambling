@@ -2,19 +2,32 @@ import { useState, useEffect } from "react";
 import Typography from "@mui/material/Typography";
 import { FaSnowflake } from "react-icons/fa";
 import apiClient from "../../services/apiClient";
-import DashboardCard, { DashboardCardRow } from "../Common/DashboardCard";
+import DashboardCard, { DashboardCardMessage, DashboardCardRow } from "../Common/DashboardCard";
 import { formatRecord } from "../../utils/formatRecord";
 import { colors } from "../../theme";
 
 const WinlessWeekWatch = () => {
     const [players, setPlayers] = useState([]);
+    const [failed, setFailed] = useState(false);
 
-    useEffect(() => {
+    const load = () => {
+        setFailed(false);
         apiClient.get("/api/winless-week-watch")
             .then(res => setPlayers(res.data || []))
-            .catch(() => {});
-    }, []);
+            .catch(() => setFailed(true));
+    };
 
+    useEffect(load, []);
+
+    if (failed) {
+        return (
+            <DashboardCard title="0/5 Week Watch" accent="rgba(79,195,247,0.25)">
+                <DashboardCardMessage onRetry={load}>Couldn't load who's still winless.</DashboardCardMessage>
+            </DashboardCard>
+        );
+    }
+
+    // Hidden until someone qualifies (3-0 or better / 0-3 or worse).
     if (players.length === 0) return null;
 
     return (

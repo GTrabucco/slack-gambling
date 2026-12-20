@@ -1,7 +1,9 @@
 import { FaTrash } from 'react-icons/fa';
 import { BsArrowCounterclockwise } from 'react-icons/bs';
 import Box from "@mui/material/Box";
+import ButtonBase from "@mui/material/ButtonBase";
 import Chip from "@mui/material/Chip";
+import Skeleton from "@mui/material/Skeleton";
 import Paper from "@mui/material/Paper";
 import Typography from "@mui/material/Typography";
 import ResultIcon from "../Common/ResultIcon";
@@ -24,7 +26,14 @@ const iconButtonStyle = {
     minHeight: 44,
 };
 
-const StevenBetCard = ({ selectedPicks, tempPicks, setError, getCommenceTimeByGameId, gameStarted, setTempPicks }) => {
+// "Pick a favorite", "Pick an underdog", "Pick the GOTW".
+const jumpLabel = (type) => {
+    if (type === "gotw") return "Pick the GOTW";
+    const label = pickTypeLabel(type).toLowerCase();
+    return `Pick ${/^[aeiou]/.test(label) ? "an" : "a"} ${label}`;
+};
+
+const StevenBetCard = ({ selectedPicks, tempPicks, setError, getCommenceTimeByGameId, gameStarted, setTempPicks, loading = false, canJumpTo = () => false, onJumpToOpenGame }) => {
     // Stage a removal like any other change: it shows "Will be removed" with an
     // undo, and only reaches the server when the player submits.
     const stageRemoval = (pick) => {
@@ -89,7 +98,7 @@ const StevenBetCard = ({ selectedPicks, tempPicks, setError, getCommenceTimeByGa
                             const isPending = !!staged && (!saved || saved.gameId !== staged.gameId || saved.text !== staged.text);
                             const isRemoving = !staged && !!saved;
                             const pick = isRemoving ? saved : staged;
-                            const value = pick ? pick.text : "-";
+                            const value = pick ? pick.text : null;
 
                             const result = !isPending && !isRemoving ? saved?.result : undefined;
                             const rowColor = getResultColor(result)
@@ -109,9 +118,31 @@ const StevenBetCard = ({ selectedPicks, tempPicks, setError, getCommenceTimeByGa
                                     <StevenTableCell sx={{ whiteSpace: "normal", wordBreak: "break-word" }}>
                                         <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, flexWrap: "wrap" }}>
                                             <ResultIcon result={result} color={rowColor.text} />
-                                            <span style={isRemoving ? { textDecoration: "line-through", opacity: 0.6 } : undefined}>
-                                                {value}
-                                            </span>
+                                            {loading ? (
+                                                <Skeleton variant="text" width="70%" aria-hidden="true" />
+                                            ) : value ? (
+                                                <span style={isRemoving ? { textDecoration: "line-through", opacity: 0.6 } : undefined}>
+                                                    {value}
+                                                </span>
+                                            ) : canJumpTo(type) && onJumpToOpenGame ? (
+                                                <ButtonBase
+                                                    onClick={() => onJumpToOpenGame(type)}
+                                                    sx={{
+                                                        font: "inherit",
+                                                        fontWeight: 500,
+                                                        color: "text.secondary",
+                                                        textDecoration: "underline",
+                                                        textUnderlineOffset: "3px",
+                                                        minHeight: 32,
+                                                        "&:hover": { color: "text.primary" },
+                                                        "&.Mui-focusVisible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: 2, borderRadius: 0.5 },
+                                                    }}
+                                                >
+                                                    {jumpLabel(type)}
+                                                </ButtonBase>
+                                            ) : (
+                                                <span aria-label="No pick">–</span>
+                                            )}
                                             {(isPending || isRemoving) && (
                                                 <Chip
                                                     label={isRemoving ? "Will be removed" : "Not submitted"}

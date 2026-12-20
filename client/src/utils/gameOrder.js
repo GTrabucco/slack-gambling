@@ -37,3 +37,10 @@ export const orderGameEntries = ({ games = [], gotwGameId, pickedGameIds = new S
 
     return { visible, collapsed: toEntries(finalOther) };
 };
+
+// The Game of the Week: the game flagged isGotw, or else the week's last game.
+export const getGotwGameId = (games = []) => {
+    if (games.length === 0) return null;
+    return games.find(g => g.isGotw)?.gameId
+        ?? [...games].sort((a, b) => new Date(b.commence_time) - new Date(a.commence_time))[0].gameId;
+};
