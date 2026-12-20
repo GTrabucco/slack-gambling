@@ -4,10 +4,9 @@ import Box from "@mui/material/Box";
 import Chip from "@mui/material/Chip";
 import Paper from "@mui/material/Paper";
 import Typography from "@mui/material/Typography";
-import pickService from "../../services/pickService";
 import ResultIcon from "../Common/ResultIcon";
 import { colors, getResultColor } from "../../theme";
-import { getPickChanges, PICK_TYPES } from "../../utils/pickChanges";
+import { getPickChanges, PICK_TYPES, pickTypeLabel } from "../../utils/pickChanges";
 import {
     StevenTableContainer,
     StevenTable,
@@ -25,32 +24,15 @@ const iconButtonStyle = {
     minHeight: 44,
 };
 
-const StevenBetCard = ({ selectedPicks, tempPicks, setMessage, setError, getCommenceTimeByGameId, user, gameStarted, setSelectedPicks, setTempPicks }) => {
-    const removePick = async (pickIdentifier, text) => {
-        const existingPickGameId = pickIdentifier.split('-')[0];
-        const commenceTime = getCommenceTimeByGameId(existingPickGameId)
-        if (gameStarted(commenceTime)) {
-            setError("Can't Remove. Game Already Started")
+const StevenBetCard = ({ selectedPicks, tempPicks, setError, getCommenceTimeByGameId, gameStarted, setTempPicks }) => {
+    // Stage a removal like any other change: it shows "Will be removed" with an
+    // undo, and only reaches the server when the player submits.
+    const stageRemoval = (pick) => {
+        if (gameStarted(getCommenceTimeByGameId(pick.gameId))) {
+            setError("That game has already kicked off, so this pick is locked.");
             return;
         }
-
-        try {
-            const gameId = pickIdentifier.split('-')[0]
-            const pickType = pickIdentifier.split('-')[1]
-            const username = user.name;
-            const data = { username, gameId, pickType, text }
-            await pickService.removePick(data);
-            const removedPick = selectedPicks.find(pick => pick.gameId === gameId && pick.type === pickType);
-            if (removedPick) {
-                setMessage(`Removed ${removedPick.text}`);
-                setSelectedPicks(prev => prev.filter(pick => !(pick.gameId === gameId && pick.type === pickType)));
-                setTempPicks(prev => prev.filter(pick => !(pick.gameId === gameId && pick.type === pickType)));
-            } else {
-                setMessage("Nothing to remove");
-            }
-        } catch (error) {
-            setError('Error submitting pick');
-        }
+        setTempPicks(prev => prev.filter(p => p.type !== pick.type));
     }
 
     // Discard an unsubmitted change for this pick type, restoring the saved pick (if any).
@@ -122,7 +104,7 @@ const StevenBetCard = ({ selectedPicks, tempPicks, setMessage, setError, getComm
                                     ...(isPending || isRemoving ? { boxShadow: `inset 3px 0 0 ${colors.lineMoved}` } : {}),
                                 }}>
                                     <StevenTableCell sx={{ whiteSpace: "normal", wordBreak: "break-word", width: "30%" }}>
-                                        <b>{type === 'gotw' ? 'Game of the Week' : type.charAt(0).toUpperCase() + type.slice(1)}</b>
+                                        <b>{pickTypeLabel(type)}</b>
                                     </StevenTableCell>
                                     <StevenTableCell sx={{ whiteSpace: "normal", wordBreak: "break-word" }}>
                                         <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, flexWrap: "wrap" }}>
@@ -142,8 +124,8 @@ const StevenBetCard = ({ selectedPicks, tempPicks, setMessage, setError, getComm
                                     </StevenTableCell>
                                     <StevenTableCell sx={{ whiteSpace: "nowrap", width: 56, px: 0.5, py: 0, textAlign: "center" }}>
                                         {(isPending || isRemoving)
-                                            ? renderAction(`Undo ${type} change`, <BsArrowCounterclockwise size={22} />, () => undoChange(type), colors.lineMoved)
-                                            : saved && renderAction(`Remove ${type} pick`, <FaTrash />, () => removePick(saved.gameId + "-" + type, saved.text), rowColor.text)}
+                                            ? renderAction(`Undo ${pickTypeLabel(type)} change`, <BsArrowCounterclockwise size={22} />, () => undoChange(type), colors.lineMoved)
+                                            : saved && renderAction(`Remove ${pickTypeLabel(type)} pick`, <FaTrash />, () => stageRemoval(saved), rowColor.text)}
                                     </StevenTableCell>
                                 </StevenTableRow>
                             );

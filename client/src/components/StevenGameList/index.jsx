@@ -9,16 +9,18 @@ import DialogActions from "@mui/material/DialogActions";
 import List from "@mui/material/List";
 import ListItem from "@mui/material/ListItem";
 import ListItemText from "@mui/material/ListItemText";
-import Divider from "@mui/material/Divider";
+import Button from "@mui/material/Button";
 import MuiLink from "@mui/material/Link";
-import { BsLockFill } from "react-icons/bs";
+import { BsArrowDown, BsArrowUp, BsLockFill } from "react-icons/bs";
 import StevenGameInfo from "../StevenGameInfo";
 import StevenButton from "../Common/StevenButton";
 import { MOBILE_TAB_BAR_HEIGHT } from "../MobileTabBar";
 import ResultIcon from "../Common/ResultIcon";
 import GamePicksDropdown from "../GamePicksDropdown";
 import { colors } from "../../theme";
-import { getPickChanges } from "../../utils/pickChanges";
+import { getPickChanges, PICK_TYPES, pickTypeLabel } from "../../utils/pickChanges";
+import { clearStagedPicks, loadStagedPicks, mergeStagedPicks, saveStagedPicks } from "../../utils/stagedPicks";
+import { orderGameEntries } from "../../utils/gameOrder";
 import gameService from "../../services/gameService";
 import pickService from "../../services/pickService";
 import apiClient from "../../services/apiClient";
@@ -57,6 +59,9 @@ const StevenGameList = ({ tempPicks,
     const [publicBettingThreshold, setPublicBettingThreshold] = useState(null)
     const [allPicks, setAllPicks] = useState([])
     const [displayNames, setDisplayNames] = useState({})
+    const [submitting, setSubmitting] = useState(false)
+    const [stagedHydrated, setStagedHydrated] = useState(false)
+    const [showFinals, setShowFinals] = useState(false)
     const isAdmin = user?.email?.toLowerCase() === "giulian.trabucco@gmail.com";
     const canViewPublicBetting = isAdmin || (publicBettingThreshold != null && donationAmount >= publicBettingThreshold);
 
@@ -106,17 +111,40 @@ const StevenGameList = ({ tempPicks,
         } catch (_) { }
     };
     useEffect(() => {
+        let cancelled = false;
         const fetchGames = async () => {
             try {
                 const response = await gameService.getGames();
                 setGames(response.data);
+                return response.data;
             } catch (error) {
                 setError('Error fetching games');
+                return null;
             }
         };
 
-        fetchGames();
-        fetchPicks();
+        // Once this week's games and saved picks are in, bring back any picks
+        // staged before the tab was closed or evicted.
+        const loadAndRestore = async () => {
+            const [gamesData, saved] = await Promise.all([fetchGames(), fetchPicks()]);
+            if (cancelled || !gamesData || !saved) return;
+            const restored = mergeStagedPicks({
+                stored: loadStagedPicks(user.name),
+                saved,
+                games: gamesData,
+                gameStarted,
+            });
+            if (restored) {
+                const n = getPickChanges(saved, restored).count;
+                setTempPicks(restored);
+                setMessage(`Restored ${n} unsubmitted ${n === 1 ? "change" : "changes"}. Submit when you're ready.`);
+            } else {
+                clearStagedPicks(user.name);
+            }
+            setStagedHydrated(true);
+        };
+
+        loadAndRestore();
         fetchRecords();
         fetchLiveScores();
         fetchAllPicks();
@@ -124,8 +152,21 @@ const StevenGameList = ({ tempPicks,
 
         // Refresh lines every 2 minutes (hits your own DB, not ESPN directly)
         const gamesInterval = setInterval(fetchGames, 2 * 60 * 1000);
-        return () => clearInterval(gamesInterval);
+        return () => {
+            cancelled = true;
+            clearInterval(gamesInterval);
+        };
     }, [])
+
+    // Mirror staged changes to localStorage so they survive a tab eviction.
+    useEffect(() => {
+        if (!stagedHydrated) return;
+        if (getPickChanges(selectedPicks, tempPicks).count > 0) {
+            saveStagedPicks(user.name, tempPicks);
+        } else {
+            clearStagedPicks(user.name);
+        }
+    }, [stagedHydrated, selectedPicks, tempPicks, user?.name]);
 
     // Only poll live scores when games are actively in progress (started within last 4 hours)
     useEffect(() => {
@@ -166,39 +207,44 @@ const StevenGameList = ({ tempPicks,
                 setSelectedPicks(response.data);
                 setTempPicks(response.data);
             }
+            return response.data ?? [];
         } catch (error) {
             setError('Error fetching picks');
+            return null;
         }
     };
 
-    const submitPick = async (data) => {
-        const { gameId, homeTeam, awayTeam, type, value, text } = data;
-        try {
-            const username = user.name;
-            const data = { username, homeTeam, awayTeam, type, gameId, value, text }
-            await pickService.submitPick(data);
-        } catch (error) {
-            const msg = error?.response?.data?.error || 'Error submitting pick';
-            setError(msg);
-            throw error;
-        }
-    }
     const submitPicks = async () => {
+        if (submitting) return;
+        setSubmitting(true);
         const { additions, removals } = getPickChanges(selectedPicks, tempPicks);
+        const username = user.name;
         try {
-            for (let pick of removals) {
-                await pickService.removePick({ username: user.name, pickType: pick.type, gameId: pick.gameId, text: pick.text });
+            for (const pick of removals) {
+                await pickService.removePick({ username, pickType: pick.type, gameId: pick.gameId, text: pick.text });
             }
-            for (let pick of additions) {
-                await submitPick(pick);
+            for (const { gameId, homeTeam, awayTeam, type, value, text } of additions) {
+                await pickService.submitPick({ username, homeTeam, awayTeam, type, gameId, value, text });
             }
             await fetchPicks();
             fetchAllPicks();
             setShowConfirm(false);
             setMessage("Successfully Submitted Picks");
             window.scrollTo({ top: 0, behavior: "smooth" });
-        } catch (_) {
+        } catch (error) {
             setShowConfirm(false);
+            const reason = error?.response?.data?.error;
+            setError(reason
+                ? `${reason}. Anything that didn't save is still marked in My Picks.`
+                : "Couldn't save all your picks. Anything that didn't save is still marked in My Picks. Try again.");
+            // Re-sync what the server did save, but keep the staged picks so the
+            // rest stay pending instead of silently disappearing.
+            try {
+                const res = await pickService.getWeeklyPicks(username);
+                if (res.data != null) setSelectedPicks(res.data);
+            } catch (_) { }
+        } finally {
+            setSubmitting(false);
         }
     }
 
@@ -293,40 +339,332 @@ const StevenGameList = ({ tempPicks,
         ? (games.find(g => g.isGotw)?.gameId ?? [...games].sort((a, b) => new Date(b["commence_time"]) - new Date(a["commence_time"]))[0]["gameId"])
         : null;
 
-    const displayGames = games;
-
-    // Build the ordered list: GOTW game first (as gotw), then all games in chronological order (GOTW game included as regular)
-    // Games that have started AND the user has a pick on are floated to the top (after GOTW)
-    const pickedGameIds = new Set(tempPicks.map(p => p.gameId));
-    const sortedGames = [...displayGames].sort((a, b) => {
-        const aStarted = gameStarted(a.commence_time);
-        const bStarted = gameStarted(b.commence_time);
-        const aPicked = pickedGameIds.has(a.gameId);
-        const bPicked = pickedGameIds.has(b.gameId);
-        // Float: started + picked comes first
-        const aPriority = aStarted && aPicked;
-        const bPriority = bStarted && bPicked;
-        if (aPriority && !bPriority) return -1;
-        if (!aPriority && bPriority) return 1;
-        return new Date(a["commence_time"]) - new Date(b["commence_time"]);
+    // A game is final once ESPN says so; without score data, assume it's over
+    // four hours after kickoff.
+    const isFinal = (game) => {
+        const score = liveScores[`${game.away_team}@${game.home_team}`];
+        if (score && typeof score.is_completed === "boolean") return score.is_completed;
+        return Date.now() - new Date(game.commence_time) > 4 * 60 * 60 * 1000;
+    };
+    const { visible: gameEntries, collapsed: collapsedEntries } = orderGameEntries({
+        games,
+        gotwGameId,
+        pickedGameIds: new Set(tempPicks.map(p => p.gameId)),
+        gameStarted,
+        isFinal,
     });
-    const gotwGame = displayGames.find(g => g["gameId"] === gotwGameId);
-    const gameEntries = gotwGame
-        ? [{ game: gotwGame, isGotw: true }, ...sortedGames.map(g => ({ game: g, isGotw: false }))]
-        : sortedGames.map(g => ({ game: g, isGotw: false }));
 
     const pendingCount = getPickChanges(selectedPicks, tempPicks).count;
     const pickedCount = tempPicks.length;
+    const missingCount = PICK_TYPES.length - pickedCount;
 
-    const pickTypeLabel = (type) => {
-        switch (type) {
-            case "favorite": return "Favorite";
-            case "dog": return "Underdog";
-            case "over": return "Over";
-            case "under": return "Under";
-            case "gotw": return "Game of the Week";
-            default: return type;
-        }
+    const renderGameCard = ({ game, isGotw }) => {
+        let home_team = game["home_team"];
+        let away_team = game["away_team"];
+        let home_spread = game["home_spread"]
+        let away_spread = game["away_spread"]
+
+        let home_team_name = home_team.split(" ").pop()
+        let away_team_name = away_team.split(" ").pop()
+
+        let home_logo = `logos/${home_team_name}.png`;
+        let away_logo = `logos/${away_team_name}.png`;
+
+        let over = game["over"]
+        let under = game["under"]
+        let commenceTime = game["commence_time"]
+        let home_spread_num = +home_spread
+        let away_spread_num = +away_spread
+        let favorite = home_spread_num > away_spread_num ? away_team + " " + away_spread_num : home_team + " " + home_spread_num
+        let underdog = home_spread_num > away_spread_num ? home_team + " +" + home_spread_num : away_team + " +" + away_spread_num
+        let favorite_spread = home_spread_num > away_spread_num ? away_spread_num : home_spread_num
+        let underdog_spread = home_spread_num > away_spread_num ? home_spread_num : away_spread_num
+
+        const gameIdStr = game["gameId"];
+        const away_picked = Array.isArray(tempPicks)
+            ? isGotw
+                ? tempPicks.find(obj => obj.type === "gotw" && !obj.text.includes("Over") && !obj.text.includes("Under") && obj.text.includes(away_team_name))
+                : tempPicks.find(obj => (obj.gameId === gameIdStr || (obj.text?.includes(away_team) && obj.text?.includes(home_team))) && obj.type === "dog" && obj.text.includes(away_team_name)) ||
+                tempPicks.find(obj => (obj.gameId === gameIdStr || (obj.text?.includes(away_team) && obj.text?.includes(home_team))) && obj.type === "favorite" && obj.text.includes(away_team_name))
+            : null;
+        const home_picked = Array.isArray(tempPicks)
+            ? isGotw
+                ? tempPicks.find(obj => obj.type === "gotw" && !obj.text.includes("Over") && !obj.text.includes("Under") && obj.text.includes(home_team_name))
+                : tempPicks.find(obj => (obj.gameId === gameIdStr || (obj.text?.includes(away_team) && obj.text?.includes(home_team))) && obj.type === "dog" && obj.text.includes(home_team_name)) ||
+                tempPicks.find(obj => (obj.gameId === gameIdStr || (obj.text?.includes(away_team) && obj.text?.includes(home_team))) && obj.type === "favorite" && obj.text.includes(home_team_name))
+            : null;
+        const over_picked = Array.isArray(tempPicks)
+            ? tempPicks.find(obj => obj.type === "over" && obj.text?.includes(home_team) && obj.text?.includes(away_team))
+            : null;
+        const under_picked = Array.isArray(tempPicks)
+            ? tempPicks.find(obj => obj.type === "under" && obj.text?.includes(home_team) && obj.text?.includes(away_team))
+            : null;
+
+        const dateObj = new Date(commenceTime);
+        const isLocked = gameStarted(commenceTime);
+        const liveScore = liveScores[`${away_team}@${home_team}`];
+        const hasScore = liveScore && liveScore.state !== 'pre';
+        const isCompleted = liveScore?.is_completed ?? false;
+
+        const getTeamPickClass = (pick) => {
+            if (!pick) return "";
+            if (isCompleted) {
+                if (pick.result === 1) return "pick-win";
+                if (pick.result === -1) return "pick-loss";
+                if (pick.result === 0) return "pick-push";
+            }
+            return isGotw ? "gotw-picked" : "picked";
+        };
+
+        const getTotalPickClass = (pick) => {
+            if (!pick) return null;
+            if (isCompleted) {
+                if (pick.result === 1) return "total-win";
+                if (pick.result === -1) return "total-loss";
+                if (pick.result === 0) return "total-push";
+            }
+            return isGotw ? "gotw-total-picked" : "total-picked";
+        };
+
+        // Win/loss/push icon so graded picks aren't shown by color alone.
+        const resultBadge = (pick, style) => isCompleted && pick
+            ? <ResultIcon result={pick.result} size={16} style={{ position: "absolute", ...style }} />
+            : null;
+        const totalResultBadgeStyle = { top: -6, right: -6, backgroundColor: "#1e1e1e", borderRadius: "50%" };
+
+        const awayPickClass = getTeamPickClass(away_picked);
+        const homePickClass = getTeamPickClass(home_picked);
+
+        const gotwOver = isGotw ? tempPicks.find(obj => obj.type === "gotw" && obj.text.includes("Over")) : null;
+        const gotwUnder = isGotw ? tempPicks.find(obj => obj.type === "gotw" && obj.text.includes("Under")) : null;
+        const overPickForClass = isGotw ? gotwOver : over_picked;
+        const underPickForClass = isGotw ? gotwUnder : under_picked;
+        const overPickClass = getTotalPickClass(overPickForClass);
+        const underPickClass = getTotalPickClass(underPickForClass);
+
+        // Detect when a stored pick's locked-in line no longer matches the
+        // game's current line (odds moved since the pick was made).
+        const lineHasMoved = (pick, currentValue) => {
+            if (!pick) return false;
+            const picked = parseFloat(pick.value);
+            const current = parseFloat(currentValue);
+            return !isNaN(picked) && !isNaN(current) && picked !== current;
+        };
+        const awayLineMoved = lineHasMoved(away_picked, away_spread_num);
+        const homeLineMoved = lineHasMoved(home_picked, home_spread_num);
+        const overLineMoved = lineHasMoved(overPickForClass, over);
+        const underLineMoved = lineHasMoved(underPickForClass, under);
+
+        const cardId = `${isGotw ? "gotw-" : ""}${gameIdStr}`;
+        const gotwSuffix = isGotw ? ", Game of the Week" : "";
+
+        // Real buttons so picks work from a keyboard and read correctly to a
+        // screen reader; aria-pressed carries the picked state.
+        const renderTeamButton = ({ side, team, logo, spread, pick, pickClass, lineMoved, type, value, text }) => {
+            const noteId = `${cardId}-${side}-moved`;
+            return (
+                <button
+                    type="button"
+                    className={`team-container ${pickClass}`}
+                    aria-pressed={!!pick}
+                    aria-label={`${team} ${formatLineValue(spread)}, ${pickTypeLabel(type)}`}
+                    aria-describedby={lineMoved ? noteId : undefined}
+                    disabled={isLocked}
+                    onClick={() => updatePick(game["gameId"], home_team, away_team, type, value, text, commenceTime)}
+                >
+                    {resultBadge(pick, { top: 8, right: 10 })}
+                    <img src={logo} alt="" className="logo" />
+                    <span className="team-record">{records[team] ?? ""}</span>
+                    <span className="team-name">{team}</span>
+                    <b>{formatLineValue(spread)}</b>
+                    {lineMoved && (
+                        <span id={noteId} className="line-moved-note" title={`Line moved since you picked ${formatLineValue(pick.value)} — current line is ${formatLineValue(spread)}`}>
+                            Line moved · you have {formatLineValue(pick.value)}
+                        </span>
+                    )}
+                </button>
+            );
+        };
+
+        const renderTotalButton = ({ kind, line, pick, pickClass }) => {
+            const label = kind === "over" ? "Over" : "Under";
+            const Arrow = kind === "over" ? BsArrowUp : BsArrowDown;
+            const movedNoteVisible = (kind === "over" ? overLineMoved : underLineMoved);
+            return (
+                <button
+                    type="button"
+                    className={`total-btn ${pickClass ?? ""}`}
+                    aria-pressed={!!pick}
+                    aria-label={`${label} ${line}${gotwSuffix}`}
+                    aria-describedby={movedNoteVisible ? `${cardId}-total-moved` : undefined}
+                    disabled={isLocked}
+                    onClick={() => updatePick(game["gameId"], home_team, away_team, isGotw ? "gotw" : kind, line, `${home_team} ${away_team} ${label} ${line}`, commenceTime)}
+                >
+                    {resultBadge(pick, totalResultBadgeStyle)}
+                    <Arrow aria-hidden="true" size={16} />
+                    <span>{label}</span>
+                </button>
+            );
+        };
+        return (
+            <Paper
+                key={isGotw ? `gotw-${game["gameId"]}` : game["gameId"]}
+                className={isLocked ? "locked-card" : undefined}
+                sx={{
+                    mb: 2.5,
+                    ...(isGotw && {
+                        border: `2px solid ${colors.gold}`,
+                        boxShadow: "0 2px 16px rgba(212, 175, 55, 0.35)",
+                    })
+                }}
+                elevation={isGotw ? 4 : 2}
+            >
+                {isGotw && (
+                    <Box sx={{
+                        background: `linear-gradient(90deg, #9a7c0a 0%, ${colors.gold} 40%, #F5CB5C 70%, ${colors.gold} 100%)`,
+                        color: "#3d2b00",
+                        px: 1.5,
+                        py: 0.75,
+                        borderRadius: "2px 2px 0 0",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        gap: 0.5,
+                    }}>
+                        <Typography variant="caption" fontWeight="bold" sx={{ fontSize: "0.8rem", letterSpacing: "0.04em" }}>
+                            GAME OF THE WEEK
+                        </Typography>
+                    </Box>
+                )}
+                <Box sx={{ display: "flex", justifyContent: "space-between", px: 1.5, pt: 1.5 }}>
+                    <Typography variant="body2" fontWeight="bold">
+                        {hasScore
+                            ? (liveScore.is_completed ? "Final" : liveScore.status_short_detail)
+                            : `${dateObj.toLocaleDateString('en-US', { weekday: 'short' })}, ${dateObj.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })}`}
+                    </Typography>
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
+                        {isLocked && (
+                            <Typography
+                                variant="body2"
+                                sx={{ fontSize: "0.75rem", fontWeight: 600, color: "text.disabled", display: "flex", alignItems: "center", gap: 0.5 }}
+                            >
+                                <BsLockFill aria-hidden="true" /> Locked
+                            </Typography>
+                        )}
+                        <MuiLink
+                            component="button"
+                            type="button"
+                            variant="body2"
+                            underline="always"
+                            color="text.secondary"
+                            onClick={() => {
+                                setShowStevenInfo(true);
+                                setSelectedGameId(game["gameId"]);
+                                setSelectedGame({ home: home_team, away: away_team, homeSpread: home_spread, awaySpread: away_spread, over });
+                            }}
+                            sx={{ fontSize: "0.9rem", px: 1, py: 1.25, my: -1.25, mr: -1 }}
+                        >
+                            Game Info
+                        </MuiLink>
+                    </Box>
+                </Box>
+                {hasScore && (() => {
+                    const awayLs = liveScore.away_linescores || [];
+                    const homeLs = liveScore.home_linescores || [];
+                    const maxPeriod = Math.max(4, ...[...awayLs, ...homeLs].map(q => q.period));
+                    const periods = Array.from({ length: maxPeriod }, (_, i) => i + 1);
+                    const colLabel = (p) => p <= 4 ? `Q${p}` : `OT${p - 4}`;
+                    const getVal = (ls, p) => { const q = ls.find(x => x.period === p); return q ? q.displayValue : '-'; };
+                    const cellSx = { fontSize: "0.75rem", textAlign: "center", px: 0.75, py: 0.25, minWidth: 28 };
+                    const headerSx = { ...cellSx, color: "text.secondary", fontWeight: 600 };
+                    const totalSx = { ...cellSx, fontWeight: 700, fontSize: "0.8rem", borderLeft: "1px solid rgba(255,255,255,0.12)" };
+                    const nameSx = { fontSize: "0.75rem", fontWeight: 600, textAlign: "left", pr: 1, minWidth: 32 };
+                    return (
+                        <Box sx={{ overflowX: "auto", px: 1.5, pt: 1.5, pb: 0.5 }}>
+                            <Box component="table" sx={{ width: "100%", borderCollapse: "collapse" }}>
+                                <Box component="thead">
+                                    <Box component="tr">
+                                        <Box component="th" sx={nameSx} />
+                                        {periods.map(p => (
+                                            <Box component="th" key={p} sx={headerSx}>{colLabel(p)}</Box>
+                                        ))}
+                                        <Box component="th" sx={{ ...headerSx, borderLeft: "1px solid rgba(255,255,255,0.12)", fontWeight: 700 }}>T</Box>
+                                    </Box>
+                                </Box>
+                                <Box component="tbody">
+                                    {[
+                                        { label: away_team_name, ls: awayLs, total: liveScore.away_score },
+                                        { label: home_team_name, ls: homeLs, total: liveScore.home_score },
+                                    ].map(({ label, ls, total }) => (
+                                        <Box component="tr" key={label}>
+                                            <Box component="td" sx={nameSx}>{label}</Box>
+                                            {periods.map(p => (
+                                                <Box component="td" key={p} sx={cellSx}>{getVal(ls, p)}</Box>
+                                            ))}
+                                            <Box component="td" sx={totalSx}>{total ?? '-'}</Box>
+                                        </Box>
+                                    ))}
+                                </Box>
+                            </Box>
+                        </Box>
+                    );
+                })()}
+                <div className="pick-row">
+                    {renderTeamButton({
+                        side: "away",
+                        team: away_team,
+                        logo: away_logo,
+                        spread: away_spread_num,
+                        pick: away_picked,
+                        pickClass: awayPickClass,
+                        lineMoved: awayLineMoved,
+                        type: isGotw ? "gotw" : (away_spread_num > 0 ? "dog" : "favorite"),
+                        value: away_spread_num > 0 ? underdog_spread : favorite_spread,
+                        text: away_spread_num > 0 ? underdog : favorite,
+                    })}
+                    {renderTeamButton({
+                        side: "home",
+                        team: home_team,
+                        logo: home_logo,
+                        spread: home_spread_num,
+                        pick: home_picked,
+                        pickClass: homePickClass,
+                        lineMoved: homeLineMoved,
+                        type: isGotw ? "gotw" : (away_spread_num > 0 ? "favorite" : "dog"),
+                        value: away_spread_num > 0 ? favorite_spread : underdog_spread,
+                        text: away_spread_num > 0 ? favorite : underdog,
+                    })}
+                    <div className="icon-text-container">
+                        {renderTotalButton({ kind: "over", line: over, pick: overPickForClass, pickClass: overPickClass })}
+                        <div className="over-text"><b>{over}</b></div>
+                        {renderTotalButton({ kind: "under", line: under, pick: underPickForClass, pickClass: underPickClass })}
+                        {(overLineMoved || underLineMoved) && (
+                            <div
+                                id={`${cardId}-total-moved`}
+                                className="line-moved-note"
+                                title={`Line moved since you picked ${formatLineValue(overLineMoved ? overPickForClass.value : underPickForClass.value)} — current total is ${formatLineValue(overLineMoved ? over : under)}`}
+                            >
+                                Line moved · you have {formatLineValue(overLineMoved ? overPickForClass.value : underPickForClass.value)}
+                            </div>
+                        )}
+                    </div>
+                </div>
+                {isLocked && (
+                    <GamePicksDropdown
+                        picks={allPicks.filter(p =>
+                            (isGotw ? p.type === "gotw" : p.type !== "gotw") &&
+                            (p.gameId === gameIdStr || (p.text?.includes(home_team) && p.text?.includes(away_team)))
+                        )}
+                        homeTeam={home_team}
+                        awayTeam={away_team}
+                        isCompleted={isCompleted}
+                        liveScore={hasScore ? liveScore : null}
+                        nameFor={nameFor}
+                        currentUser={user?.name}
+                    />
+                )}
+            </Paper>
+        );
     };
 
     return (
@@ -348,13 +686,13 @@ const StevenGameList = ({ tempPicks,
             <Dialog open={showConfirm} onClose={() => setShowConfirm(false)} maxWidth="xs" fullWidth>
                 <DialogTitle sx={{ fontWeight: 700 }}>Confirm Your Picks</DialogTitle>
                 <DialogContent dividers>
-                    {tempPicks.length === 0 ? (
-                        <Typography color="text.secondary">No picks selected.</Typography>
-                    ) : (
-                        <List disablePadding>
-                            {["favorite", "dog", "over", "under", "gotw"]
-                                .filter((type) => tempPicks.some(p => p.type === type))
-                                .map((type) => {
+                    {missingCount > 0 && (
+                        <Typography sx={{ fontSize: 14, color: colors.lineMoved, fontWeight: 600, mb: 1 }}>
+                            You're submitting {pickedCount} of 5. Each missing pick counts as −1.
+                        </Typography>
+                    )}
+                    <List disablePadding>
+                            {PICK_TYPES.map((type) => {
                                     const pick = tempPicks.find(p => p.type === type);
                                     const isTotal = type === "over" || type === "under" ||
                                         (type === "gotw" && pick?.text?.includes("Over") || type === "gotw" && pick?.text?.includes("Under"));
@@ -384,319 +722,41 @@ const StevenGameList = ({ tempPicks,
                                             </Box>
                                             <ListItemText
                                                 primary={pickTypeLabel(type)}
-                                                secondary={pick ? pick.text : <em style={{ color: "#888" }}>No pick</em>}
+                                                secondary={pick ? pick.text : <span style={{ color: colors.lineMoved, fontWeight: 600 }}>No pick (counts as −1)</span>}
                                                 primaryTypographyProps={{ fontWeight: 600, fontSize: 14 }}
                                                 secondaryTypographyProps={{ fontSize: 13 }}
                                             />
                                         </ListItem>
                                     );
                                 })}
-                        </List>
-                    )}
+                    </List>
                 </DialogContent>
                 <DialogActions sx={{ gap: 1, px: 2, pb: 2 }}>
-                    <StevenButton onClick={() => setShowConfirm(false)} sx={{ color: "gray", borderColor: "gray" }} variant="outlined">Cancel</StevenButton>
-                    <StevenButton onClick={submitPicks}>Confirm</StevenButton>
+                    <StevenButton onClick={() => setShowConfirm(false)} disabled={submitting} sx={{ color: "gray", borderColor: "gray" }} variant="outlined">Cancel</StevenButton>
+                    <StevenButton onClick={submitPicks} disabled={submitting}>
+                        {submitting ? "Saving…" : missingCount > 0 ? `Submit ${pickedCount} of 5` : "Confirm"}
+                    </StevenButton>
                 </DialogActions>
             </Dialog>
 
             <Box id="game-picks-form" sx={{ maxWidth: 600, mx: "auto" }}>
-                {gameEntries
-                    .map(({ game, isGotw }, entryIndex) => {
-                        let home_team = game["home_team"];
-                        let away_team = game["away_team"];
-                        let home_spread = game["home_spread"]
-                        let away_spread = game["away_spread"]
-
-                        let home_team_name = home_team.split(" ").pop()
-                        let away_team_name = away_team.split(" ").pop()
-
-                        let home_logo = `logos/${home_team_name}.png`;
-                        let away_logo = `logos/${away_team_name}.png`;
-
-                        let over = game["over"]
-                        let under = game["under"]
-                        let commenceTime = game["commence_time"]
-                        let home_spread_num = +home_spread
-                        let away_spread_num = +away_spread
-                        let favorite = home_spread_num > away_spread_num ? away_team + " " + away_spread_num : home_team + " " + home_spread_num
-                        let underdog = home_spread_num > away_spread_num ? home_team + " +" + home_spread_num : away_team + " +" + away_spread_num
-                        let favorite_spread = home_spread_num > away_spread_num ? away_spread_num : home_spread_num
-                        let underdog_spread = home_spread_num > away_spread_num ? home_spread_num : away_spread_num
-
-                        const gameIdStr = game["gameId"];
-                        const away_picked = Array.isArray(tempPicks)
-                            ? isGotw
-                                ? tempPicks.find(obj => obj.type === "gotw" && !obj.text.includes("Over") && !obj.text.includes("Under") && obj.text.includes(away_team_name))
-                                : tempPicks.find(obj => (obj.gameId === gameIdStr || (obj.text?.includes(away_team) && obj.text?.includes(home_team))) && obj.type === "dog" && obj.text.includes(away_team_name)) ||
-                                tempPicks.find(obj => (obj.gameId === gameIdStr || (obj.text?.includes(away_team) && obj.text?.includes(home_team))) && obj.type === "favorite" && obj.text.includes(away_team_name))
-                            : null;
-                        const home_picked = Array.isArray(tempPicks)
-                            ? isGotw
-                                ? tempPicks.find(obj => obj.type === "gotw" && !obj.text.includes("Over") && !obj.text.includes("Under") && obj.text.includes(home_team_name))
-                                : tempPicks.find(obj => (obj.gameId === gameIdStr || (obj.text?.includes(away_team) && obj.text?.includes(home_team))) && obj.type === "dog" && obj.text.includes(home_team_name)) ||
-                                tempPicks.find(obj => (obj.gameId === gameIdStr || (obj.text?.includes(away_team) && obj.text?.includes(home_team))) && obj.type === "favorite" && obj.text.includes(home_team_name))
-                            : null;
-                        const over_picked = Array.isArray(tempPicks)
-                            ? tempPicks.find(obj => obj.type === "over" && obj.text?.includes(home_team) && obj.text?.includes(away_team))
-                            : null;
-                        const under_picked = Array.isArray(tempPicks)
-                            ? tempPicks.find(obj => obj.type === "under" && obj.text?.includes(home_team) && obj.text?.includes(away_team))
-                            : null;
-
-                        const dateObj = new Date(commenceTime);
-                        const isLocked = gameStarted(commenceTime);
-                        const liveScore = liveScores[`${away_team}@${home_team}`];
-                        const hasScore = liveScore && liveScore.state !== 'pre';
-                        const isCompleted = liveScore?.is_completed ?? false;
-
-                        const getTeamPickClass = (pick) => {
-                            if (!pick) return "";
-                            if (isCompleted) {
-                                if (pick.result === 1) return "pick-win";
-                                if (pick.result === -1) return "pick-loss";
-                                if (pick.result === 0) return "pick-push";
-                            }
-                            return isGotw ? "gotw-picked" : "picked";
-                        };
-
-                        const getTotalPickClass = (pick) => {
-                            if (!pick) return null;
-                            if (isCompleted) {
-                                if (pick.result === 1) return "total-win";
-                                if (pick.result === -1) return "total-loss";
-                                if (pick.result === 0) return "total-push";
-                            }
-                            return isGotw ? "gotw-total-picked" : "total-picked";
-                        };
-
-                        // Win/loss/push icon so graded picks aren't shown by color alone.
-                        const resultBadge = (pick, style) => isCompleted && pick
-                            ? <ResultIcon result={pick.result} size={16} style={{ position: "absolute", ...style }} />
-                            : null;
-                        const totalResultBadgeStyle = { top: -6, right: -6, backgroundColor: "#1e1e1e", borderRadius: "50%" };
-
-                        const awayPickClass = getTeamPickClass(away_picked);
-                        const homePickClass = getTeamPickClass(home_picked);
-
-                        const gotwOver = isGotw ? tempPicks.find(obj => obj.type === "gotw" && obj.text.includes("Over")) : null;
-                        const gotwUnder = isGotw ? tempPicks.find(obj => obj.type === "gotw" && obj.text.includes("Under")) : null;
-                        const overPickForClass = isGotw ? gotwOver : over_picked;
-                        const underPickForClass = isGotw ? gotwUnder : under_picked;
-                        const overPickClass = getTotalPickClass(overPickForClass);
-                        const underPickClass = getTotalPickClass(underPickForClass);
-
-                        // Detect when a stored pick's locked-in line no longer matches the
-                        // game's current line (odds moved since the pick was made).
-                        const lineHasMoved = (pick, currentValue) => {
-                            if (!pick) return false;
-                            const picked = parseFloat(pick.value);
-                            const current = parseFloat(currentValue);
-                            return !isNaN(picked) && !isNaN(current) && picked !== current;
-                        };
-                        const awayLineMoved = lineHasMoved(away_picked, away_spread_num);
-                        const homeLineMoved = lineHasMoved(home_picked, home_spread_num);
-                        const overLineMoved = lineHasMoved(overPickForClass, over);
-                        const underLineMoved = lineHasMoved(underPickForClass, under);
-                        return (
-                            <Paper
-                                key={isGotw ? `gotw-${game["gameId"]}` : game["gameId"]}
-                                className={isLocked ? "locked-card" : undefined}
-                                sx={{
-                                    mb: 2.5,
-                                    ...(isGotw && {
-                                        border: `2px solid ${colors.gold}`,
-                                        boxShadow: "0 2px 16px rgba(212, 175, 55, 0.35)",
-                                    })
-                                }}
-                                elevation={isGotw ? 4 : 2}
-                            >
-                                {isGotw && (
-                                    <Box sx={{
-                                        background: `linear-gradient(90deg, #9a7c0a 0%, ${colors.gold} 40%, #F5CB5C 70%, ${colors.gold} 100%)`,
-                                        color: "#3d2b00",
-                                        px: 1.5,
-                                        py: 0.75,
-                                        borderRadius: "2px 2px 0 0",
-                                        display: "flex",
-                                        alignItems: "center",
-                                        justifyContent: "center",
-                                        gap: 0.5,
-                                    }}>
-                                        <Typography variant="caption" fontWeight="bold" sx={{ fontSize: "0.8rem", letterSpacing: "0.04em" }}>
-                                            GAME OF THE WEEK
-                                        </Typography>
-                                    </Box>
-                                )}
-                                <Box sx={{ display: "flex", justifyContent: "space-between", px: 1.5, pt: 1.5 }}>
-                                    <Typography variant="body2" fontWeight="bold">
-                                        {hasScore
-                                            ? (liveScore.is_completed ? "Final" : liveScore.status_short_detail)
-                                            : `${dateObj.toLocaleDateString('en-US', { weekday: 'short' })}, ${dateObj.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })}`}
-                                    </Typography>
-                                    <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
-                                        {isLocked && (
-                                            <Typography
-                                                variant="body2"
-                                                sx={{ fontSize: "0.75rem", fontWeight: 600, color: "text.disabled", display: "flex", alignItems: "center", gap: 0.5 }}
-                                            >
-                                                <BsLockFill aria-hidden="true" /> Locked
-                                            </Typography>
-                                        )}
-                                        <MuiLink
-                                            component="button"
-                                            type="button"
-                                            variant="body2"
-                                            underline="always"
-                                            color="text.secondary"
-                                            onClick={() => {
-                                                setShowStevenInfo(true);
-                                                setSelectedGameId(game["gameId"]);
-                                                setSelectedGame({ home: home_team, away: away_team, homeSpread: home_spread, awaySpread: away_spread, over });
-                                            }}
-                                            sx={{ fontSize: "0.9rem", px: 1, py: 1.25, my: -1.25, mr: -1 }}
-                                        >
-                                            Game Info
-                                        </MuiLink>
-                                    </Box>
-                                </Box>
-                                {hasScore && (() => {
-                                    const awayLs = liveScore.away_linescores || [];
-                                    const homeLs = liveScore.home_linescores || [];
-                                    const maxPeriod = Math.max(4, ...[...awayLs, ...homeLs].map(q => q.period));
-                                    const periods = Array.from({ length: maxPeriod }, (_, i) => i + 1);
-                                    const colLabel = (p) => p <= 4 ? `Q${p}` : `OT${p - 4}`;
-                                    const getVal = (ls, p) => { const q = ls.find(x => x.period === p); return q ? q.displayValue : '-'; };
-                                    const cellSx = { fontSize: "0.75rem", textAlign: "center", px: 0.75, py: 0.25, minWidth: 28 };
-                                    const headerSx = { ...cellSx, color: "text.secondary", fontWeight: 600 };
-                                    const totalSx = { ...cellSx, fontWeight: 700, fontSize: "0.8rem", borderLeft: "1px solid rgba(255,255,255,0.12)" };
-                                    const nameSx = { fontSize: "0.75rem", fontWeight: 600, textAlign: "left", pr: 1, minWidth: 32 };
-                                    return (
-                                        <Box sx={{ overflowX: "auto", px: 1.5, pt: 1.5, pb: 0.5 }}>
-                                            <Box component="table" sx={{ width: "100%", borderCollapse: "collapse" }}>
-                                                <Box component="thead">
-                                                    <Box component="tr">
-                                                        <Box component="th" sx={nameSx} />
-                                                        {periods.map(p => (
-                                                            <Box component="th" key={p} sx={headerSx}>{colLabel(p)}</Box>
-                                                        ))}
-                                                        <Box component="th" sx={{ ...headerSx, borderLeft: "1px solid rgba(255,255,255,0.12)", fontWeight: 700 }}>T</Box>
-                                                    </Box>
-                                                </Box>
-                                                <Box component="tbody">
-                                                    {[
-                                                        { label: away_team_name, ls: awayLs, total: liveScore.away_score },
-                                                        { label: home_team_name, ls: homeLs, total: liveScore.home_score },
-                                                    ].map(({ label, ls, total }) => (
-                                                        <Box component="tr" key={label}>
-                                                            <Box component="td" sx={nameSx}>{label}</Box>
-                                                            {periods.map(p => (
-                                                                <Box component="td" key={p} sx={cellSx}>{getVal(ls, p)}</Box>
-                                                            ))}
-                                                            <Box component="td" sx={totalSx}>{total ?? '-'}</Box>
-                                                        </Box>
-                                                    ))}
-                                                </Box>
-                                            </Box>
-                                        </Box>
-                                    );
-                                })()}
-                                <div style={{ display: "flex", justifyContent: "center", alignItems: "center", textAlign: "center", width: "100%" }}>
-                                    <div className={`team-container ${awayPickClass}`} onClick={() =>
-                                        updatePick(
-                                            game["gameId"],
-                                            home_team,
-                                            away_team,
-                                            isGotw ? "gotw" : (away_spread_num > 0 ? "dog" : "favorite"),
-                                            away_spread_num > 0 ? underdog_spread : favorite_spread,
-                                            away_spread_num > 0 ? underdog : favorite,
-                                            commenceTime
-                                        )
-                                    }>
-                                        {resultBadge(away_picked, { top: 8, right: 10 })}
-                                        <img src={away_logo} alt={away_team} className="logo" />
-                                        <div className="team-record">{records[away_team] ?? ""}</div>
-                                        <div><div className="team-name">{away_team}</div><b>{away_spread_num > 0 ? "+" + away_spread_num : away_spread_num}</b></div>
-                                        {awayLineMoved && (
-                                            <div className="line-moved-note" title={`Line moved since you picked ${formatLineValue(away_picked.value)} — current line is ${formatLineValue(away_spread_num)}`}>
-                                                Line moved · you have {formatLineValue(away_picked.value)}
-                                            </div>
-                                        )}
-                                    </div>
-                                    <div className={`team-container ${homePickClass}`} onClick={() =>
-                                        updatePick(
-                                            game["gameId"],
-                                            home_team,
-                                            away_team,
-                                            isGotw ? "gotw" : (away_spread_num > 0 ? "favorite" : "dog"),
-                                            away_spread_num > 0 ? favorite_spread : underdog_spread,
-                                            away_spread_num > 0 ? favorite : underdog,
-                                            commenceTime
-                                        )
-                                    }>
-                                        {resultBadge(home_picked, { top: 8, right: 10 })}
-                                        <img src={home_logo} alt={home_team} className="logo" />
-                                        <div className="team-record">{records[home_team] ?? ""}</div>
-                                        <div><div className="team-name">{home_team}</div><b>{home_spread_num > 0 ? "+" + home_spread_num : home_spread_num}</b></div>
-                                        {homeLineMoved && (
-                                            <div className="line-moved-note" title={`Line moved since you picked ${formatLineValue(home_picked.value)} — current line is ${formatLineValue(home_spread_num)}`}>
-                                                Line moved · you have {formatLineValue(home_picked.value)}
-                                            </div>
-                                        )}
-                                    </div>
-                                    <div className="icon-text-container">
-                                        {overPickClass ? (
-                                            <span className={overPickClass} style={{ position: "relative" }}>
-                                                {resultBadge(overPickForClass, totalResultBadgeStyle)}
-                                                <h2 className="bi bi-arrow-up-square-fill" onClick={() =>
-                                                    updatePick(game["gameId"], home_team, away_team, isGotw ? "gotw" : "over", over, `${home_team} ${away_team} Over ${over}`, commenceTime)
-                                                }></h2>
-                                            </span>
-                                        ) : (
-                                            <h2 className="total bi bi-arrow-up-square-fill" onClick={() =>
-                                                updatePick(game["gameId"], home_team, away_team, isGotw ? "gotw" : "over", over, `${home_team} ${away_team} Over ${over}`, commenceTime)
-                                            }></h2>
-                                        )}
-                                        <div className="over-text"><b>{over}</b></div>
-                                        {underPickClass ? (
-                                            <span className={underPickClass} style={{ position: "relative" }}>
-                                                {resultBadge(underPickForClass, totalResultBadgeStyle)}
-                                                <h2 className="bi bi-arrow-down-square-fill" onClick={() =>
-                                                    updatePick(game["gameId"], home_team, away_team, isGotw ? "gotw" : "under", under, `${home_team} ${away_team} Under ${under}`, commenceTime)
-                                                }></h2>
-                                            </span>
-                                        ) : (
-                                            <h2 className="total bi bi-arrow-down-square-fill" onClick={() =>
-                                                updatePick(game["gameId"], home_team, away_team, isGotw ? "gotw" : "under", under, `${home_team} ${away_team} Under ${under}`, commenceTime)
-                                            }></h2>
-                                        )}
-                                        {(overLineMoved || underLineMoved) && (
-                                            <div
-                                                className="line-moved-note"
-                                                title={`Line moved since you picked ${formatLineValue(overLineMoved ? overPickForClass.value : underPickForClass.value)} — current total is ${formatLineValue(overLineMoved ? over : under)}`}
-                                            >
-                                                Line moved · you have {formatLineValue(overLineMoved ? overPickForClass.value : underPickForClass.value)}
-                                            </div>
-                                        )}
-                                    </div>
-                                </div>
-                                {isLocked && (
-                                    <GamePicksDropdown
-                                        picks={allPicks.filter(p =>
-                                            (isGotw ? p.type === "gotw" : p.type !== "gotw") &&
-                                            (p.gameId === gameIdStr || (p.text?.includes(home_team) && p.text?.includes(away_team)))
-                                        )}
-                                        homeTeam={home_team}
-                                        awayTeam={away_team}
-                                        isCompleted={isCompleted}
-                                        liveScore={hasScore ? liveScore : null}
-                                        nameFor={nameFor}
-                                        currentUser={user?.name}
-                                    />
-                                )}
-                            </Paper>
-                        );
-                    })}
+                {gameEntries.map(renderGameCard)}
+                {collapsedEntries.length > 0 && (
+                    <>
+                        <Button
+                            fullWidth
+                            onClick={() => setShowFinals(v => !v)}
+                            aria-expanded={showFinals}
+                            aria-controls="final-games"
+                            sx={{ color: "text.secondary", textTransform: "none", fontSize: "0.9rem", py: 1.5, mb: 2.5, border: "1px dashed rgba(255,255,255,0.16)" }}
+                        >
+                            {showFinals
+                                ? "Hide finished games"
+                                : `Show ${collapsedEntries.length} finished ${collapsedEntries.length === 1 ? "game" : "games"} you're not in`}
+                        </Button>
+                        {showFinals && <Box id="final-games">{collapsedEntries.map(renderGameCard)}</Box>}
+                    </>
+                )}
                 <Box sx={{ pb: 10 }} />
             </Box>
             <Box sx={{

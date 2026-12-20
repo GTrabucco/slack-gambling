@@ -13,3 +13,13 @@ export const getPickChanges = (selectedPicks = [], tempPicks = []) => {
 };
 
 export const PICK_TYPES = ["favorite", "dog", "over", "under", "gotw"];
+
+const PICK_TYPE_LABELS = {
+    favorite: "Favorite",
+    dog: "Underdog",
+    over: "Over",
+    under: "Under",
+    gotw: "Game of the Week",
+};
+
+export const pickTypeLabel = (type) => PICK_TYPE_LABELS[type] ?? type;

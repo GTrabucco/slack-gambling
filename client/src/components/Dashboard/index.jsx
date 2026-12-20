@@ -110,12 +110,9 @@ const Dashboard = () => {
       <StevenBetCard
         selectedPicks={selectedPicks}
         tempPicks={tempPicks}
-        setMessage={setMessage}
         setError={setError}
         getCommenceTimeByGameId={getCommenceTimeByGameId}
-        user={user}
         gameStarted={gameStarted}
-        setSelectedPicks={setSelectedPicks}
         setTempPicks={setTempPicks}
       />
       <GotwReveal games={games} gameStarted={gameStarted} />

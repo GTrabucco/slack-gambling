@@ -32,9 +32,34 @@
   color: rgba(255, 255, 255, 0.5);
 }
 
+.pick-row {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  width: 100%;
+}
+
+/* Team tiles and over/under controls are <button>s: reset the UA button look
+   so the tile styles below fully own them. */
+.team-container,
+.total-btn {
+  appearance: none;
+  font: inherit;
+  color: inherit;
+  border: 1.5px solid transparent;
+}
+
+.team-container:focus-visible,
+.total-btn:focus-visible {
+  outline: 2px solid var(--sg-primary);
+  outline-offset: 2px;
+}
+
 .team-container {
-  width: 300px;            
-  height: 150px;           
+  width: 300px;
+  min-width: 0;
+  min-height: 150px;
   padding: 10px;
   margin: 10px;
   text-align: center;
@@ -66,15 +91,21 @@
   box-shadow: inset 0 0 8px rgba(0, 0, 0, 0.8);
 }
 
-.total {
+/* Over/Under button. State classes below (total-picked, total-win, ...) only
+   change its colors. */
+.total-btn {
+  position: relative;
   color: rgb(156, 156, 156);
-  padding: 10px;
+  padding: 0 12px;
   margin: 0;
-  width: 50px;
-  height: 50px;
-  display: flex;
+  min-width: 88px;
+  min-height: 44px;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  font-weight: 700;
   border-radius: 10px;
   background-color: #2a2a2a;
   box-shadow: inset 0 0 5px rgba(0, 0, 0, 0.6);
@@ -85,14 +116,14 @@
 }
 
 @media (hover: hover) {
-  .total:hover {
+  .total-btn:hover {
     background-color: #3a3a3a;
     transform: translateY(-2px);
     box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
   }
 }
 
-.total:active {
+.total-btn:active {
   transform: translateY(1px);
   box-shadow: inset 0 0 8px rgba(0, 0, 0, 0.8);
 }
@@ -101,6 +132,7 @@
   font-size: .8rem;
   font-weight: 600;
   margin-top: 5px;
+  overflow-wrap: anywhere;
 }
 
 .picked {
@@ -112,7 +144,13 @@
 }
 
 .picked .team-record {
-  color: rgba(0, 0, 0, 0.45);
+  color: rgba(0, 0, 0, 0.65);
+}
+
+/* The amber note is unreadable on a white picked tile (~1.7:1); use a dark
+   amber there (~6:1). */
+.picked .line-moved-note {
+  color: #8a4b00;
 }
 
 @media (hover: hover) {
@@ -136,18 +174,20 @@
 
 .icon-text-container {
   width: 300px;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
+  gap: 8px;
   text-align: center;
-  margin-top: 10px;
-  cursor: pointer;
 }
 
+/* The total sits evenly between the Over and Under buttons; spacing comes
+   only from the container's gap. */
 .over-text {
   font-size: 14px;
-  margin-bottom: 10px;
+  line-height: 1.2;
+  margin: 0;
 }
 
 .line-moved-note {
@@ -187,58 +227,29 @@
 }
 
 .total-picked {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 50px;
-  height: 50px;
-  border-radius: 10px;
+  color: white;
   background-color: black;
+  border-color: white;
   box-shadow: inset 0 0 5px rgba(0, 0, 0, 0.2);
-  cursor: pointer;
-  transition: all 0.2s ease-in-out;
 }
 
 @media (hover: hover) {
   .total-picked:hover {
     background-color: #222;
-    transform: translateY(-2px);
   }
 }
 
-.total-picked:active {
-  transform: translateY(1px);
-}
-
-.total-picked h2 {
-  color: white;
-  padding: 0;
-  margin: 0;
-}
-
 .gotw-total-picked {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 50px;
-  height: 50px;
-  border-radius: 10px;
+  color: white;
   background-color: rgba(var(--sg-gold-rgb), 0.25);
-  border: 1.5px solid var(--sg-gold);
+  border-color: var(--sg-gold);
   box-shadow: inset 0 0 5px rgba(0, 0, 0, 0.2);
-  cursor: pointer;
-  transition: all 0.2s ease-in-out;
 }
 
 @media (hover: hover) {
   .gotw-total-picked:hover {
     background-color: rgba(var(--sg-gold-rgb), 0.38);
-    transform: translateY(-2px);
   }
-}
-
-.gotw-total-picked:active {
-  transform: translateY(1px);
 }
 
 /* Result-colored team buttons */
@@ -298,96 +309,36 @@
 
 /* Result-colored total (over/under) buttons */
 .total-win {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 50px;
-  height: 50px;
-  border-radius: 10px;
-  background-color: rgba(var(--sg-win-rgb), 0.55);
-  border: 1.5px solid var(--sg-win-text);
-  box-shadow: inset 0 0 5px rgba(0, 0, 0, 0.2);
-  cursor: pointer;
-  transition: all 0.2s ease-in-out;
-}
-
-.total-win h2 {
   color: var(--sg-win-text);
-  padding: 0;
-  margin: 0;
-}
-
-@media (hover: hover) {
-  .total-win:hover {
-    background-color: rgba(var(--sg-win-rgb), 0.7);
-    transform: translateY(-2px);
-  }
+  background-color: rgba(var(--sg-win-rgb), 0.55);
+  border-color: var(--sg-win-text);
+  box-shadow: inset 0 0 5px rgba(0, 0, 0, 0.2);
 }
 
 .total-loss {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 50px;
-  height: 50px;
-  border-radius: 10px;
-  background-color: rgba(var(--sg-loss-rgb), 0.55);
-  border: 1.5px solid var(--sg-loss-text);
-  box-shadow: inset 0 0 5px rgba(0, 0, 0, 0.2);
-  cursor: pointer;
-  transition: all 0.2s ease-in-out;
-}
-
-.total-loss h2 {
   color: var(--sg-loss-text);
-  padding: 0;
-  margin: 0;
-}
-
-@media (hover: hover) {
-  .total-loss:hover {
-    background-color: rgba(var(--sg-loss-rgb), 0.7);
-    transform: translateY(-2px);
-  }
+  background-color: rgba(var(--sg-loss-rgb), 0.55);
+  border-color: var(--sg-loss-text);
+  box-shadow: inset 0 0 5px rgba(0, 0, 0, 0.2);
 }
 
 .total-push {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 50px;
-  height: 50px;
-  border-radius: 10px;
-  background-color: rgba(var(--sg-push-rgb), 0.55);
-  border: 1.5px solid var(--sg-push-text);
-  box-shadow: inset 0 0 5px rgba(0, 0, 0, 0.2);
-  cursor: pointer;
-  transition: all 0.2s ease-in-out;
-}
-
-.total-push h2 {
   color: var(--sg-push-text);
-  padding: 0;
-  margin: 0;
-}
-
-@media (hover: hover) {
-  .total-push:hover {
-    background-color: rgba(var(--sg-push-rgb), 0.7);
-    transform: translateY(-2px);
-  }
+  background-color: rgba(var(--sg-push-rgb), 0.55);
+  border-color: var(--sg-push-text);
+  box-shadow: inset 0 0 5px rgba(0, 0, 0, 0.2);
 }
 
 /* Games that have kicked off: picks are locked, so options stop reacting to
    clicks/hover and unpicked options are dimmed. */
-.locked-card .team-container,
-.locked-card .icon-text-container {
-  pointer-events: none;
+.team-container:disabled,
+.total-btn:disabled {
   cursor: default;
+  pointer-events: none;
 }
 
-.locked-card .team-container:not(.picked):not(.gotw-picked):not(.pick-win):not(.pick-loss):not(.pick-push),
-.locked-card .total {
+.locked-card .team-container[aria-pressed="false"],
+.locked-card .total-btn[aria-pressed="false"] {
   opacity: 0.4;
   box-shadow: none;
 }
