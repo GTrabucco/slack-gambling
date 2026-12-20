@@ -6,10 +6,8 @@ export const colors = {
   primary: '#90caf9',
   gold: '#D4AF37',
   goldBright: '#FFD700',
-  donate: '#e91e63',
-  donateHover: '#ad1457',
-  rules: '#ef5350',
-  rulesHover: '#c62828',
+  donate: '#f48fb1',       // ≥4.5:1 on the dark header
+  donateHover: '#f8bbd0',
   lineMoved: '#ffb74d',
   hot: '#FF6B00',   // Perfect Week Watch
   cold: '#4FC3F7',  // 0/5 Week Watch

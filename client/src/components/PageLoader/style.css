@@ -1,21 +1,19 @@
+/* Matches the app's dark background so a cold load doesn't flash white. */
 .loader-container {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    height: 100vh; 
-    background-color: #f8f9fa; 
-  }
-  
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 100vh;
+  background-color: #121212;
+}
+
+@media (prefers-reduced-motion: no-preference) {
   .spinning-image {
-    animation: spin 2s linear infinite; 
+    animation: spin 2s linear infinite;
   }
-  
-  @keyframes spin {
-    from {
-      transform: rotate(0deg);
-    }
-    to {
-      transform: rotate(360deg);
-    }
-  }
-  
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}

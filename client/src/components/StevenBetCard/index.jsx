@@ -9,6 +9,7 @@ import Typography from "@mui/material/Typography";
 import ResultIcon from "../Common/ResultIcon";
 import { colors, getResultColor } from "../../theme";
 import { getPickChanges, PICK_TYPES, pickTypeLabel } from "../../utils/pickChanges";
+import { formatPick } from "../../utils/pickText";
 import {
     StevenTableContainer,
     StevenTable,
@@ -80,7 +81,7 @@ const StevenBetCard = ({ selectedPicks, tempPicks, setError, getCommenceTimeByGa
         <Box sx={{ maxWidth: 600, mx: "auto", my: 2 }}>
             <Paper elevation={3} sx={{ borderRadius: 2, overflow: "hidden", border: "1px solid rgba(255,255,255,0.08)" }}>
                 <Box sx={{ px: 2, py: 1, borderBottom: "1px solid rgba(255,255,255,0.08)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                    <Typography sx={{ fontSize: 12, letterSpacing: "0.15em", textTransform: "uppercase", color: "text.disabled" }}>
+                    <Typography component="h2" sx={{ fontSize: 12, fontWeight: 600, letterSpacing: "0.15em", textTransform: "uppercase", color: "text.secondary", m: 0 }}>
                         My Picks
                     </Typography>
                     {pendingCount > 0 && (
@@ -98,7 +99,8 @@ const StevenBetCard = ({ selectedPicks, tempPicks, setError, getCommenceTimeByGa
                             const isPending = !!staged && (!saved || saved.gameId !== staged.gameId || saved.text !== staged.text);
                             const isRemoving = !staged && !!saved;
                             const pick = isRemoving ? saved : staged;
-                            const value = pick ? pick.text : null;
+                            const value = pick ? formatPick(pick) : null;
+                            const shortValue = pick ? formatPick(pick, { short: true }) : null;
 
                             const result = !isPending && !isRemoving ? saved?.result : undefined;
                             const rowColor = getResultColor(result)
@@ -122,7 +124,8 @@ const StevenBetCard = ({ selectedPicks, tempPicks, setError, getCommenceTimeByGa
                                                 <Skeleton variant="text" width="70%" aria-hidden="true" />
                                             ) : value ? (
                                                 <span style={isRemoving ? { textDecoration: "line-through", opacity: 0.6 } : undefined}>
-                                                    {value}
+                                                    <span className="pick-label-long">{value}</span>
+                                                    <span className="pick-label-short" aria-hidden="true">{shortValue}</span>
                                                 </span>
                                             ) : canJumpTo(type) && onJumpToOpenGame ? (
                                                 <ButtonBase

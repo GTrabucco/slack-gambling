@@ -4,11 +4,11 @@ const PageLoader = () => {
   return (
     <div className="loader-container">
       <img
-        src="stevenlogo.png"
+        src="/stevenlogo.png"
         width="50"
         height="50"
         className="spinning-image"
-        alt="Steven"
+        alt="Loading"
       />
     </div>
   );

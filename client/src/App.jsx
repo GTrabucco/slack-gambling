@@ -20,7 +20,6 @@ import ManageTeamRecords from "./components/Admin/ManageTeamRecords";
 import BroadcastText from "./components/Admin/BroadcastText";
 import PageLoader from "./components/PageLoader";
 import { AuthenticationGuard } from "./components/authentication-guard";
-import WeekPicks from "./components/WeekPicks";
 import JobRunner from "./components/Admin/JobRunner";
 import ManageCronJobs from "./components/Admin/ManageCronJobs";
 import AdvancedStats from "./components/AdvancedStats";
@@ -58,7 +57,6 @@ function App() {
         <Route path="/" element={<HomeRedirect />} />
         <Route path="/login" element={<Login />} />
         <Route path="/dashboard" element={<AuthenticationGuard component={Dashboard} />}/>
-        <Route path="/weekpicks" element={<AuthenticationGuard component={WeekPicks} />}/>
         <Route path="/account" element={<AuthenticationGuard component={UserAccount} /> } />
         <Route path="/pickhistory" element={<AuthenticationGuard component={PickHistory} /> } />
         <Route path="/standings" element={<AuthenticationGuard component={Standings} /> } />

@@ -23,20 +23,13 @@ import { getPickChanges, PICK_TYPES, pickTypeLabel } from "../../utils/pickChang
 import { clearStagedPicks, loadStagedPicks, mergeStagedPicks, saveStagedPicks } from "../../utils/stagedPicks";
 import { getGotwGameId, orderGameEntries } from "../../utils/gameOrder";
 import { describeLiveMargin, liveMargin } from "../../utils/liveCover";
+import { formatLineValue, formatPick } from "../../utils/pickText";
 import gameService from "../../services/gameService";
 import pickService from "../../services/pickService";
 import apiClient from "../../services/apiClient";
 import publicBettingService from "../../services/publicBettingService";
 import featureAccessService from "../../services/featureAccessService";
 import userService from "../../services/userService";
-
-// Formats a numeric spread/total value with a leading "+" for positives,
-// matching how spreads are displayed elsewhere (e.g. StevenGameInfo).
-const formatLineValue = (val) => {
-    const n = parseFloat(val);
-    if (isNaN(n)) return val;
-    return n > 0 ? `+${n}` : `${n}`;
-};
 
 const MINUTE = 60 * 1000;
 const COUNTDOWN_WINDOW = 2 * 60 * MINUTE;  // show "Locks in" this close to kickoff
@@ -507,7 +500,6 @@ const StevenGameList = ({ tempPicks,
         const awayCover = liveCover("away", away_picked);
         const homeCover = liveCover("home", home_picked);
         const totalCover = liveCover("over", overPickForClass) ?? liveCover("under", underPickForClass);
-        const totalCoverLabel = overPickForClass ? "Over" : "Under";
         const coverClass = (cover) => cover ? `live-cover-${cover.sign > 0 ? "up" : cover.sign < 0 ? "down" : "push"}` : "";
 
         const msToKickoff = new Date(commenceTime).getTime() - now;
@@ -539,8 +531,9 @@ const StevenGameList = ({ tempPicks,
                     <b>{formatLineValue(spread)}</b>
                     {cover && <span id={coverId} className="live-cover">{cover.text}</span>}
                     {lineMoved && (
-                        <span id={noteId} className="line-moved-note" title={`Line moved since you picked ${formatLineValue(pick.value)} — current line is ${formatLineValue(spread)}`}>
-                            Line moved · you have {formatLineValue(pick.value)}
+                        <span id={noteId} className="line-moved-note">
+                            <span>Line moved</span>
+                            <span>You have {formatLineValue(pick.value)}</span>
                         </span>
                     )}
                 </button>
@@ -600,6 +593,7 @@ const StevenGameList = ({ tempPicks,
                         </Typography>
                     </Box>
                 )}
+                <h3 className="visually-hidden">{`${isGotw ? "Game of the Week: " : ""}${away_team} at ${home_team}`}</h3>
                 <Box sx={{ display: "flex", justifyContent: "space-between", px: 1.5, pt: 1.5 }}>
                     <Typography variant="body2" fontWeight="bold">
                         {hasScore
@@ -623,7 +617,7 @@ const StevenGameList = ({ tempPicks,
                         {isLocked && (
                             <Typography
                                 variant="body2"
-                                sx={{ fontSize: "0.75rem", fontWeight: 600, color: "text.disabled", display: "flex", alignItems: "center", gap: 0.5 }}
+                                sx={{ fontSize: "0.75rem", fontWeight: 600, color: "text.secondary", display: "flex", alignItems: "center", gap: 0.5 }}
                             >
                                 <BsLockFill aria-hidden="true" /> Locked
                             </Typography>
@@ -726,24 +720,26 @@ const StevenGameList = ({ tempPicks,
                         value: away_spread_num > 0 ? favorite_spread : underdog_spread,
                         text: away_spread_num > 0 ? favorite : underdog,
                     })}
+                    {/* Over pinned to the top edge, Under to the bottom edge, so they
+                        line up with the team tiles; the total and any notes sit
+                        centered between them. */}
                     <div className="icon-text-container">
                         {renderTotalButton({ kind: "over", line: over, pick: overPickForClass, pickClass: overPickClass })}
-                        <div className="over-text"><b>{over}</b></div>
+                        <div className="totals-mid">
+                            <b className="over-text">{over}</b>
+                            {totalCover && (
+                                <span id={`${cardId}-total-cover`} className={`live-cover ${coverClass(totalCover)}`}>
+                                    {totalCover.text}
+                                </span>
+                            )}
+                            {(overLineMoved || underLineMoved) && (
+                                <span id={`${cardId}-total-moved`} className="line-moved-note">
+                                    <span>Line moved</span>
+                                    <span>You have {overLineMoved ? overPickForClass.value : underPickForClass.value}</span>
+                                </span>
+                            )}
+                        </div>
                         {renderTotalButton({ kind: "under", line: under, pick: underPickForClass, pickClass: underPickClass })}
-                        {totalCover && (
-                            <span id={`${cardId}-total-cover`} className={`live-cover ${coverClass(totalCover)}`}>
-                                {totalCoverLabel} · {totalCover.text.charAt(0).toLowerCase() + totalCover.text.slice(1)}
-                            </span>
-                        )}
-                        {(overLineMoved || underLineMoved) && (
-                            <div
-                                id={`${cardId}-total-moved`}
-                                className="line-moved-note"
-                                title={`Line moved since you picked ${formatLineValue(overLineMoved ? overPickForClass.value : underPickForClass.value)} — current total is ${formatLineValue(overLineMoved ? over : under)}`}
-                            >
-                                Line moved · you have {formatLineValue(overLineMoved ? overPickForClass.value : underPickForClass.value)}
-                            </div>
-                        )}
                     </div>
                 </div>
                 {isLocked && (
@@ -819,7 +815,7 @@ const StevenGameList = ({ tempPicks,
                                             </Box>
                                             <ListItemText
                                                 primary={pickTypeLabel(type)}
-                                                secondary={pick ? pick.text : <span style={{ color: colors.lineMoved, fontWeight: 600 }}>No pick (counts as −1)</span>}
+                                                secondary={pick ? formatPick(pick) : <span style={{ color: colors.lineMoved, fontWeight: 600 }}>No pick (counts as −1)</span>}
                                                 primaryTypographyProps={{ fontWeight: 600, fontSize: 14 }}
                                                 secondaryTypographyProps={{ fontSize: 13 }}
                                             />
@@ -877,18 +873,20 @@ const StevenGameList = ({ tempPicks,
                         {showFinals && <Box id="final-games">{collapsedEntries.map(renderGameCard)}</Box>}
                     </>
                 )}
-                <Box sx={{ pb: 10 }} />
+                <Box sx={{ pb: { xs: 10, md: 0 } }} />
             </Box>
             {showSubmitBar && <Box sx={{
-                position: "fixed",
-                // Sit above the mobile tab bar and the iPhone home indicator.
+                // Phones: fixed above the tab bar and the iPhone home indicator.
+                // Desktop: sticky at the bottom of the games column.
+                position: { xs: "fixed", md: "sticky" },
                 bottom: {
                     xs: `calc(${MOBILE_TAB_BAR_HEIGHT + 12}px + env(safe-area-inset-bottom))`,
                     md: "calc(20px + env(safe-area-inset-bottom))",
                 },
-                left: 0,
-                right: 0,
-                px: 2,
+                left: { xs: 0, md: "auto" },
+                right: { xs: 0, md: "auto" },
+                px: { xs: 2, md: 0 },
+                pb: { md: 2.5 },
                 zIndex: 1000,
                 maxWidth: 600,
                 mx: "auto",

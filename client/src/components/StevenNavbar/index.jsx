@@ -17,14 +17,15 @@ import DialogTitle from "@mui/material/DialogTitle";
 import DialogContent from "@mui/material/DialogContent";
 import DialogActions from "@mui/material/DialogActions";
 import Divider from "@mui/material/Divider";
-import { useNavigate, useLocation } from "react-router";
+import { Link as RouterLink, useNavigate, useLocation } from "react-router";
+import Button from "@mui/material/Button";
 import { LogoutButton } from "../Common/logout.button";
 import { useAuth0 } from "@auth0/auth0-react";
 import {
     BsClockHistory, BsBug, BsCalculator, BsCardChecklist, BsList,
     BsPersonCircle, BsHouseDoor, BsTerminal, BsController, BsCardList,
     BsPeopleFill, BsChevronDown, BsChevronRight, BsShieldLock, BsMegaphone,
-    BsToggles, BsGem, BsHeartFill
+    BsToggles, BsGem, BsHeartFill, BsBook
 } from "react-icons/bs";
 import { IoLogOutOutline, IoPodiumOutline } from "react-icons/io5";
 import { ImStatsDots } from "react-icons/im";
@@ -94,6 +95,16 @@ const StevenNavbar = () => {
         { path: "/managecronjobs", label: "Manage Cron Jobs", icon: <BsToggles /> },
     ];
 
+    // Shown inline in the header on desktop (phones use the bottom tab bar).
+    const primaryLinks = [
+        { path: "/dashboard", label: "Home" },
+        { path: "/standings", label: "Standings" },
+        { path: "/pickhistory", label: "History" },
+        { path: "/advancedStats", label: "Stats" },
+    ];
+
+    const openDonate = () => window.open(CTF_DONATION_URL, "_blank", "noopener,noreferrer");
+
     const isAdminActive = ADMIN_PATHS.includes(location.pathname);
 
     const navItemSx = (isActive) => ({
@@ -142,19 +153,46 @@ const StevenNavbar = () => {
                         </Badge>
                     </IconButton>
                     <Box
-                        component="span"
-                        onClick={() => handleNavigate('/dashboard')}
-                        sx={{ display: "flex", alignItems: "center", gap: 1, textDecoration: "none", color: "inherit", flexGrow: 1, cursor: "pointer" }}
+                        component={RouterLink}
+                        to="/dashboard"
+                        sx={{
+                            display: "flex", alignItems: "center", gap: 1, textDecoration: "none", color: "inherit", minWidth: 0, borderRadius: 1,
+                            "&:focus-visible": { outline: `2px solid ${colors.primary}`, outlineOffset: 2 },
+                        }}
                     >
                         <img alt="" width="45" height="45" src="/stevenlogo.png" />
-                        <Typography sx={{ fontWeight: 400, fontSize: 18 }}>Slack Gambling</Typography>
+                        <Typography component="span" sx={{ fontWeight: 400, fontSize: 18, whiteSpace: "nowrap" }}>Slack Gambling</Typography>
                     </Box>
+                    <Box component="nav" aria-label="Main" sx={{ display: { xs: "none", md: "flex" }, gap: 0.5, ml: 3 }}>
+                        {primaryLinks.map((link) => {
+                            const active = location.pathname === link.path;
+                            return (
+                                <Button
+                                    key={link.path}
+                                    component={RouterLink}
+                                    to={link.path}
+                                    aria-current={active ? "page" : undefined}
+                                    sx={{
+                                        textTransform: "none",
+                                        fontSize: 15,
+                                        fontWeight: active ? 700 : 500,
+                                        color: active ? colors.primary : "text.secondary",
+                                        "&:hover": { color: "text.primary" },
+                                    }}
+                                >
+                                    {link.label}
+                                </Button>
+                            );
+                        })}
+                    </Box>
+                    <Box sx={{ flexGrow: 1 }} />
+                    {/* On phones these live in the drawer, keeping the header uncluttered. */}
                     <StevenButton
-                        onClick={() => window.open(CTF_DONATION_URL, "_blank", "noopener,noreferrer")}
+                        onClick={openDonate}
                         variant="outlined"
                         size="small"
                         startIcon={<BsHeartFill />}
-                        sx={{ color: colors.donate, borderColor: colors.donate, "&:hover": { borderColor: colors.donateHover, color: colors.donateHover } }}
+                        sx={{ display: { xs: "none", sm: "inline-flex" }, color: colors.donate, borderColor: colors.donate, "&:hover": { borderColor: colors.donateHover, color: colors.donateHover } }}
                     >
                         Donate to CTF
                     </StevenButton>
@@ -162,7 +200,7 @@ const StevenNavbar = () => {
                         onClick={() => setShowRules(true)}
                         variant="outlined"
                         size="small"
-                        sx={{ color: colors.rules, borderColor: colors.rules, "&:hover": { borderColor: colors.rulesHover, color: colors.rulesHover } }}
+                        sx={{ display: { xs: "none", sm: "inline-flex" }, color: "text.primary", borderColor: "rgba(255,255,255,0.3)", "&:hover": { borderColor: "rgba(255,255,255,0.6)", backgroundColor: "rgba(255,255,255,0.04)" } }}
                     >
                         Rules
                     </StevenButton>
@@ -228,6 +266,20 @@ const StevenNavbar = () => {
                                 </Collapse>
                             </>
                         )}
+
+                        <Divider sx={{ display: { xs: "block", sm: "none" } }} />
+                        <ListItem disablePadding sx={{ display: { xs: "flex", sm: "none" } }}>
+                            <ListItemButton onClick={() => { setDrawerOpen(false); setShowRules(true); }}>
+                                <ListItemIcon sx={{ minWidth: 36, fontSize: 18 }}><BsBook /></ListItemIcon>
+                                <ListItemText primary="Rules" primaryTypographyProps={{ fontWeight: 500, fontSize: 15 }} />
+                            </ListItemButton>
+                        </ListItem>
+                        <ListItem disablePadding sx={{ display: { xs: "flex", sm: "none" } }}>
+                            <ListItemButton onClick={() => { setDrawerOpen(false); openDonate(); }}>
+                                <ListItemIcon sx={{ minWidth: 36, fontSize: 18, color: colors.donate }}><BsHeartFill /></ListItemIcon>
+                                <ListItemText primary="Donate to CTF" primaryTypographyProps={{ fontWeight: 500, fontSize: 15, color: colors.donate }} />
+                            </ListItemButton>
+                        </ListItem>
 
                         <Divider />
                         <ListItem disablePadding>

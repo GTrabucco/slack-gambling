@@ -91,7 +91,7 @@ const GamePicksDropdown = ({ picks, homeTeam, awayTeam, isCompleted, liveScore, 
                                 <Typography sx={{ flex: 1, minWidth: 0, fontSize: "0.85rem", fontWeight: isMe ? 700 : 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                                     <UserHistoryLink username={pick.username}>{name}</UserHistoryLink>
                                 </Typography>
-                                <Typography sx={{ fontSize: "0.7rem", color: "text.disabled", width: 40, textAlign: "right", flexShrink: 0 }}>
+                                <Typography sx={{ fontSize: "0.7rem", color: "text.secondary", width: 40, textAlign: "right", flexShrink: 0 }}>
                                     {TYPE_LABELS[pick.type] ?? pick.type}
                                 </Typography>
                                 <Typography sx={{ fontSize: "0.85rem", fontWeight: 600, width: 96, textAlign: "right", flexShrink: 0 }}>
@@ -113,7 +113,7 @@ const GamePicksDropdown = ({ picks, homeTeam, awayTeam, isCompleted, liveScore, 
                         );
                     })}
                     {!isCompleted && (
-                        <Typography sx={{ fontSize: "0.7rem", color: "text.disabled", mt: 0.5 }}>
+                        <Typography sx={{ fontSize: "0.7rem", color: "text.secondary", mt: 0.5 }}>
                             Dots show who's covering right now.
                         </Typography>
                     )}

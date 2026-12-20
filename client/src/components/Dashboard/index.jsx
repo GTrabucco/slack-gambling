@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import './style.css'
 import { useAuth0 } from "@auth0/auth0-react";
-import Divider from "@mui/material/Divider";
 import Stack from "@mui/material/Stack";
 import StevenNotification from "../StevenNotification";
 import StevenPayPopup from "../StevenPayPopup";
@@ -128,39 +127,48 @@ const Dashboard = () => {
         setMessage={setMessage}
         user={user}
       />
-      <Stack spacing={2} sx={{ maxWidth: 600, mx: "auto", pt: 3, "&:empty": { display: "none" } }}>
-        <TopLeaderboard />
-        <PerfectWeekWatch />
-        <WinlessWeekWatch />
-      </Stack>
-      <Divider sx={{ my: 2 }} />
-      <StevenBetCard
-        selectedPicks={selectedPicks}
-        tempPicks={tempPicks}
-        setError={setError}
-        getCommenceTimeByGameId={getCommenceTimeByGameId}
-        gameStarted={gameStarted}
-        setTempPicks={setTempPicks}
-        loading={!picksLoaded}
-        canJumpTo={canJumpTo}
-        onJumpToOpenGame={jumpToOpenGame}
-      />
-      <Divider sx={{ my: 2 }} />
-      <StevenGameList 
-        tempPicks={tempPicks}
-        setMessage={setMessage}
-        gameStarted={gameStarted}
-        setTempPicks={setTempPicks}
-        setError={setError}
-        user={user}
-        donationAmount={donationAmount}
-        selectedPicks={selectedPicks}
-        setSelectedPicks={setSelectedPicks}
-        getCommenceTimeByGameId={getCommenceTimeByGameId}
-        games={games}
-        setGames={setGames}
-        setPicksLoaded={setPicksLoaded}
-      />
+      {/* Phones: one column. Desktop: summary cards and My Picks on the left
+          (My Picks sticks while you scroll), games on the right. */}
+      <div className="dashboard-grid">
+        <div className="dashboard-side">
+          <Stack spacing={2} sx={{ maxWidth: 600, mx: "auto", pt: 3, "&:empty": { display: "none" } }}>
+            <TopLeaderboard />
+            <PerfectWeekWatch />
+            <WinlessWeekWatch />
+          </Stack>
+          <div className="dashboard-mypicks">
+            <StevenBetCard
+              selectedPicks={selectedPicks}
+              tempPicks={tempPicks}
+              setError={setError}
+              getCommenceTimeByGameId={getCommenceTimeByGameId}
+              gameStarted={gameStarted}
+              setTempPicks={setTempPicks}
+              loading={!picksLoaded}
+              canJumpTo={canJumpTo}
+              onJumpToOpenGame={jumpToOpenGame}
+            />
+          </div>
+        </div>
+        <section className="dashboard-main" aria-labelledby="games-heading">
+          <h2 id="games-heading" className="visually-hidden">This week's games</h2>
+          <StevenGameList
+            tempPicks={tempPicks}
+            setMessage={setMessage}
+            gameStarted={gameStarted}
+            setTempPicks={setTempPicks}
+            setError={setError}
+            user={user}
+            donationAmount={donationAmount}
+            selectedPicks={selectedPicks}
+            setSelectedPicks={setSelectedPicks}
+            getCommenceTimeByGameId={getCommenceTimeByGameId}
+            games={games}
+            setGames={setGames}
+            setPicksLoaded={setPicksLoaded}
+          />
+        </section>
+      </div>
     </div>
   );
 };
