@@ -25,7 +25,7 @@ import {
     BsClockHistory, BsBug, BsCalculator, BsCardChecklist, BsList,
     BsPersonCircle, BsHouseDoor, BsTerminal, BsController, BsCardList,
     BsPeopleFill, BsChevronDown, BsChevronRight, BsShieldLock, BsMegaphone,
-    BsToggles, BsGem, BsHeartFill, BsBook
+    BsToggles, BsGem, BsHeartFill
 } from "react-icons/bs";
 import { IoLogOutOutline, IoPodiumOutline } from "react-icons/io5";
 import { ImStatsDots } from "react-icons/im";
@@ -160,8 +160,8 @@ const StevenNavbar = () => {
                             "&:focus-visible": { outline: `2px solid ${colors.primary}`, outlineOffset: 2 },
                         }}
                     >
-                        <img alt="" width="45" height="45" src="/stevenlogo.png" />
-                        <Typography component="span" sx={{ fontWeight: 400, fontSize: 18, whiteSpace: "nowrap" }}>Slack Gambling</Typography>
+                        <Box component="img" alt="" src="/stevenlogo.png" sx={{ width: { xs: 38, sm: 45 }, height: { xs: 38, sm: 45 } }} />
+                        <Typography component="span" sx={{ fontWeight: 400, fontSize: { xs: 16, sm: 18 }, whiteSpace: "nowrap" }}>Slack Gambling</Typography>
                     </Box>
                     <Box component="nav" aria-label="Main" sx={{ display: { xs: "none", md: "flex" }, gap: 0.5, ml: 3 }}>
                         {primaryLinks.map((link) => {
@@ -186,7 +186,15 @@ const StevenNavbar = () => {
                         })}
                     </Box>
                     <Box sx={{ flexGrow: 1 }} />
-                    {/* On phones these live in the drawer, keeping the header uncluttered. */}
+                    {/* Phones get a heart-only Donate button so the header fits on one line. */}
+                    <IconButton
+                        onClick={openDonate}
+                        aria-label="Donate to CTF"
+                        size="small"
+                        sx={{ display: { xs: "inline-flex", sm: "none" }, flexShrink: 0, color: colors.donate }}
+                    >
+                        <BsHeartFill size={20} />
+                    </IconButton>
                     <StevenButton
                         onClick={openDonate}
                         variant="outlined"
@@ -200,7 +208,7 @@ const StevenNavbar = () => {
                         onClick={() => setShowRules(true)}
                         variant="outlined"
                         size="small"
-                        sx={{ display: { xs: "none", sm: "inline-flex" }, color: "text.primary", borderColor: "rgba(255,255,255,0.3)", "&:hover": { borderColor: "rgba(255,255,255,0.6)", backgroundColor: "rgba(255,255,255,0.04)" } }}
+                        sx={{ flexShrink: 0, color: "text.primary", borderColor: "rgba(255,255,255,0.3)", "&:hover": { borderColor: "rgba(255,255,255,0.6)", backgroundColor: "rgba(255,255,255,0.04)" } }}
                     >
                         Rules
                     </StevenButton>
@@ -266,20 +274,6 @@ const StevenNavbar = () => {
                                 </Collapse>
                             </>
                         )}
-
-                        <Divider sx={{ display: { xs: "block", sm: "none" } }} />
-                        <ListItem disablePadding sx={{ display: { xs: "flex", sm: "none" } }}>
-                            <ListItemButton onClick={() => { setDrawerOpen(false); setShowRules(true); }}>
-                                <ListItemIcon sx={{ minWidth: 36, fontSize: 18 }}><BsBook /></ListItemIcon>
-                                <ListItemText primary="Rules" primaryTypographyProps={{ fontWeight: 500, fontSize: 15 }} />
-                            </ListItemButton>
-                        </ListItem>
-                        <ListItem disablePadding sx={{ display: { xs: "flex", sm: "none" } }}>
-                            <ListItemButton onClick={() => { setDrawerOpen(false); openDonate(); }}>
-                                <ListItemIcon sx={{ minWidth: 36, fontSize: 18, color: colors.donate }}><BsHeartFill /></ListItemIcon>
-                                <ListItemText primary="Donate to CTF" primaryTypographyProps={{ fontWeight: 500, fontSize: 15, color: colors.donate }} />
-                            </ListItemButton>
-                        </ListItem>
 
                         <Divider />
                         <ListItem disablePadding>

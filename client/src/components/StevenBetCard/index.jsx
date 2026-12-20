@@ -9,7 +9,7 @@ import Typography from "@mui/material/Typography";
 import ResultIcon from "../Common/ResultIcon";
 import { colors, getResultColor } from "../../theme";
 import { getPickChanges, PICK_TYPES, pickTypeLabel } from "../../utils/pickChanges";
-import { formatPick } from "../../utils/pickText";
+import { logoFor, pickParts } from "../../utils/pickText";
 import {
     StevenTableContainer,
     StevenTable,
@@ -26,6 +26,16 @@ const iconButtonStyle = {
     width: '100%',
     minHeight: 44,
 };
+
+// Pick label with each team's logo beside its name/code.
+const PickLabel = ({ pick, short }) => pickParts(pick, { short }).map((part, i) => part.team ? (
+    <span key={i} className="pick-team">
+        <img src={logoFor(part.team)} alt="" width={18} height={18} />
+        {part.label}
+    </span>
+) : (
+    <span key={i}>{part.text}</span>
+));
 
 // "Pick a favorite", "Pick an underdog", "Pick the GOTW".
 const jumpLabel = (type) => {
@@ -99,8 +109,8 @@ const StevenBetCard = ({ selectedPicks, tempPicks, setError, getCommenceTimeByGa
                             const isPending = !!staged && (!saved || saved.gameId !== staged.gameId || saved.text !== staged.text);
                             const isRemoving = !staged && !!saved;
                             const pick = isRemoving ? saved : staged;
-                            const value = pick ? formatPick(pick) : null;
-                            const shortValue = pick ? formatPick(pick, { short: true }) : null;
+                            const value = pick ? <PickLabel pick={pick} /> : null;
+                            const shortValue = pick ? <PickLabel pick={pick} short /> : null;
 
                             const result = !isPending && !isRemoving ? saved?.result : undefined;
                             const rowColor = getResultColor(result)
@@ -123,10 +133,10 @@ const StevenBetCard = ({ selectedPicks, tempPicks, setError, getCommenceTimeByGa
                                             {loading ? (
                                                 <Skeleton variant="text" width="70%" aria-hidden="true" />
                                             ) : value ? (
-                                                <span style={isRemoving ? { textDecoration: "line-through", opacity: 0.6 } : undefined}>
+                                                <Box component="span" className={isRemoving ? "pick-removed" : undefined} sx={{ flex: "1 1 0", minWidth: 0 }}>
                                                     <span className="pick-label-long">{value}</span>
                                                     <span className="pick-label-short" aria-hidden="true">{shortValue}</span>
-                                                </span>
+                                                </Box>
                                             ) : canJumpTo(type) && onJumpToOpenGame ? (
                                                 <ButtonBase
                                                     onClick={() => onJumpToOpenGame(type)}
@@ -147,12 +157,14 @@ const StevenBetCard = ({ selectedPicks, tempPicks, setError, getCommenceTimeByGa
                                                 <span aria-label="No pick">–</span>
                                             )}
                                             {(isPending || isRemoving) && (
+                                                <Box sx={{ flexBasis: "100%" }}>
                                                 <Chip
                                                     label={isRemoving ? "Will be removed" : "Not submitted"}
                                                     size="small"
                                                     variant="outlined"
                                                     sx={{ height: 22, fontSize: 12, fontWeight: 600, color: colors.lineMoved, borderColor: colors.lineMoved }}
                                                 />
+                                                </Box>
                                             )}
                                         </Box>
                                     </StevenTableCell>

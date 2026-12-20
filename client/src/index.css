@@ -29,7 +29,30 @@ body, html, * {
   font-family: 'Inter', sans-serif !important;
 }
 
-/* Pick labels: full nicknames normally, team codes on narrow phones. */
+/* Pick labels: full nicknames normally, team codes on narrow phones. Each
+   team's logo sits right before its name and never wraps away from it. */
+.pick-team {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.pick-removed,
+.pick-removed .pick-team {
+  text-decoration: line-through;
+}
+
+.pick-removed {
+  opacity: 0.6;
+}
+
+.pick-team img {
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
 .pick-label-short { display: none; }
 @media (max-width: 420px) {
   .pick-label-long { display: none; }

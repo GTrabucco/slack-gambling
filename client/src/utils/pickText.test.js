@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { formatPick, teamCode } from './pickText';
+import { formatPick, pickLogos, teamCode } from './pickText';
 
 const base = { homeTeam: 'Buffalo Bills', awayTeam: 'New England Patriots' };
 
@@ -22,5 +22,17 @@ describe('formatPick', () => {
   test('falls back to the stored text', () => {
     expect(formatPick({ text: 'Something odd' })).toBe('Something odd');
     expect(teamCode('Unknown Team')).toBe('Team');
+  });
+});
+
+describe('pickLogos', () => {
+  test('spread pick shows the picked team', () => {
+    expect(pickLogos({ ...base, text: 'New England Patriots +6' })).toEqual(['/logos/Patriots.png']);
+  });
+  test('total shows away then home', () => {
+    expect(pickLogos({ ...base, text: 'Buffalo Bills New England Patriots Over 44.5' })).toEqual(['/logos/Patriots.png', '/logos/Bills.png']);
+  });
+  test('nothing without team data', () => {
+    expect(pickLogos({ text: 'x' })).toEqual([]);
   });
 });

@@ -23,7 +23,7 @@ import { getPickChanges, PICK_TYPES, pickTypeLabel } from "../../utils/pickChang
 import { clearStagedPicks, loadStagedPicks, mergeStagedPicks, saveStagedPicks } from "../../utils/stagedPicks";
 import { getGotwGameId, orderGameEntries } from "../../utils/gameOrder";
 import { describeLiveMargin, liveMargin } from "../../utils/liveCover";
-import { formatLineValue, formatPick } from "../../utils/pickText";
+import { formatLineValue, formatPick, pickLogos } from "../../utils/pickText";
 import gameService from "../../services/gameService";
 import pickService from "../../services/pickService";
 import apiClient from "../../services/apiClient";
@@ -787,31 +787,12 @@ const StevenGameList = ({ tempPicks,
                     <List disablePadding>
                             {PICK_TYPES.map((type) => {
                                     const pick = tempPicks.find(p => p.type === type);
-                                    const isTotal = type === "over" || type === "under" ||
-                                        (type === "gotw" && pick?.text?.includes("Over") || type === "gotw" && pick?.text?.includes("Under"));
-                                    const homeLogoName = pick ? `logos/${pick.homeTeam?.split(" ").pop()}.png` : null;
-                                    const awayLogoName = pick ? `logos/${pick.awayTeam?.split(" ").pop()}.png` : null;
-                                    // For spread picks, determine which team was picked from the text
-                                    const pickedTeamLogo = pick && !isTotal
-                                        ? (() => {
-                                            const homeLast = pick.homeTeam?.split(" ").pop();
-                                            const awayLast = pick.awayTeam?.split(" ").pop();
-                                            if (pick.text?.includes(pick.homeTeam)) return `logos/${homeLast}.png`;
-                                            if (pick.text?.includes(pick.awayTeam)) return `logos/${awayLast}.png`;
-                                            return null;
-                                        })()
-                                        : null;
                                     return (
                                         <ListItem key={type} disablePadding sx={{ py: 0.75, gap: 1.5, alignItems: "center" }}>
                                             <Box sx={{ width: 64, flexShrink: 0, display: "flex", gap: 0.5, justifyContent: "center", alignItems: "center" }}>
-                                                {pick && isTotal ? (
-                                                    <>
-                                                        <img src={awayLogoName} alt="" width={28} height={28} style={{ objectFit: "contain" }} />
-                                                        <img src={homeLogoName} alt="" width={28} height={28} style={{ objectFit: "contain" }} />
-                                                    </>
-                                                ) : pick && pickedTeamLogo ? (
-                                                    <img src={pickedTeamLogo} alt="" width={32} height={32} style={{ objectFit: "contain" }} />
-                                                ) : null}
+                                                {pickLogos(pick).map((src, i, all) => (
+                                                    <img key={src} src={src} alt="" width={all.length > 1 ? 28 : 32} height={all.length > 1 ? 28 : 32} style={{ objectFit: "contain" }} />
+                                                ))}
                                             </Box>
                                             <ListItemText
                                                 primary={pickTypeLabel(type)}
