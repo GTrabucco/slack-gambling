@@ -50,6 +50,7 @@ const statColumns = (season) => {
 
 const sortOptions = (season) => [
     { value: "rank", label: "Rank" },
+    { value: "score", label: "Points" },
     ...statColumns(season).map(({ key, label }) => ({ value: key, label: key === "zeroWeeks" ? `Fewest ${label}` : label })),
     { value: "clvTotal", label: "Total CLV" },
     { value: "clvAvg", label: "Avg CLV" },
@@ -306,7 +307,7 @@ const Standings = () => {
                                 <StevenTableRow>
                                     {sortHeader("rank", "#", "left")}
                                     <StevenTableCell>Name</StevenTableCell>
-                                    <StevenTableCell align="right">Points</StevenTableCell>
+                                    {sortHeader("score", "Points")}
                                     <StevenTableCell align="right">Record</StevenTableCell>
                                     {columns.map(({ key, header }) => sortHeader(key, header))}
                                     {sortHeader("clvTotal", "CLV")}

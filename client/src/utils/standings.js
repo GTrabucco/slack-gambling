@@ -43,6 +43,7 @@ export const rankStandings = (rows, season) => {
 // Sort keys and the direction that counts as "best first".
 export const SORT_DEFAULT_DIR = {
     rank: "asc",
+    score: "desc",
     gotwWins: "desc",
     zeroWeeks: "asc",
     perfectWeeks: "desc",

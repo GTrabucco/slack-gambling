@@ -28,6 +28,9 @@ describe('sortStandings', () => {
   test('sorts by a column with missing values last', () => {
     expect(sortStandings(ranked, 'clvTotal', 'desc').map(x => x.username)).toEqual(['c', 'a', 'b']);
   });
+  test('points, lowest first', () => {
+    expect(sortStandings(ranked, 'score', 'asc').map(x => x.username)).toEqual(['c', 'b', 'a']);
+  });
   test('rank descending reverses', () => {
     expect(sortStandings(ranked, 'rank', 'desc').map(x => x.username)).toEqual(['c', 'b', 'a']);
   });
