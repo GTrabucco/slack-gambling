@@ -9,7 +9,7 @@ import Typography from "@mui/material/Typography";
 import ResultIcon from "../Common/ResultIcon";
 import { colors, getResultColor } from "../../theme";
 import { getPickChanges, PICK_TYPES, pickTypeLabel } from "../../utils/pickChanges";
-import { logoFor, pickParts } from "../../utils/pickText";
+import PickLabel from "../Common/PickLabel";
 import {
     StevenTableContainer,
     StevenTable,
@@ -26,16 +26,6 @@ const iconButtonStyle = {
     width: '100%',
     minHeight: 44,
 };
-
-// Pick label with each team's logo beside its name/code.
-const PickLabel = ({ pick, short }) => pickParts(pick, { short }).map((part, i) => part.team ? (
-    <span key={i} className="pick-team">
-        <img src={logoFor(part.team)} alt="" width={18} height={18} />
-        {part.label}
-    </span>
-) : (
-    <span key={i}>{part.text}</span>
-));
 
 // "Pick a favorite", "Pick an underdog", "Pick the GOTW".
 const jumpLabel = (type) => {

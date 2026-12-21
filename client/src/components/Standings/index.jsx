@@ -56,7 +56,7 @@ const sortOptions = (season) => [
     { value: "clvAvg", label: "Avg CLV" },
 ];
 
-const historyLink = (username) => `/pickhistory?user=${encodeURIComponent(username)}`;
+const historyLink = (username, season) => `/pickhistory?user=${encodeURIComponent(username)}&season=${encodeURIComponent(season)}`;
 
 const RankBadge = ({ row, isLast }) => {
     const place = `${row.tied ? "Tied " : ""}${ordinal(row.rank)}`;
@@ -77,11 +77,11 @@ const Stat = ({ row, column, children }) => {
     );
 };
 
-const PlayerName = ({ row, isMe, stretch }) => (
+const PlayerName = ({ row, isMe, stretch, season }) => (
     <>
         <Box
             component={RouterLink}
-            to={historyLink(row.username)}
+            to={historyLink(row.username, season)}
             sx={{
                 color: "primary.main",
                 fontWeight: isMe ? 700 : 600,
@@ -268,7 +268,7 @@ const Standings = () => {
                                     </Box>
                                     <Box sx={{ minWidth: 0 }}>
                                         <Box sx={{ display: "flex", alignItems: "center", fontSize: 15, minWidth: 0, "& > a": { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }}>
-                                            <PlayerName row={row} isMe={me} stretch />
+                                            <PlayerName row={row} isMe={me} stretch season={season} />
                                         </Box>
                                         <Typography component="div" sx={{ fontSize: 12, color: "text.secondary", fontVariantNumeric: "tabular-nums", mt: 0.25, lineHeight: 1.5 }}>
                                             {columns.map(({ key, phone }, i) => (
@@ -326,7 +326,7 @@ const Standings = () => {
                                             <StevenTableCell sx={{ width: 48, color: "text.secondary", fontWeight: 700 }}>
                                                 <RankBadge row={row} isLast={row.rank === lastRank} />
                                             </StevenTableCell>
-                                            <StevenTableCell><PlayerName row={row} isMe={me} /></StevenTableCell>
+                                            <StevenTableCell><PlayerName row={row} isMe={me} season={season} /></StevenTableCell>
                                             <StevenTableCell align="right" sx={{ fontSize: 15, fontWeight: 800 }}>{formatPoints(row.score)}</StevenTableCell>
                                             <StevenTableCell align="right" sx={{ color: "text.secondary" }}>{formatRecord(row.record)}</StevenTableCell>
                                             {columns.map(({ key }) => (

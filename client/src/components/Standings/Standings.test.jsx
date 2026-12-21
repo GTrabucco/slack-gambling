@@ -43,7 +43,7 @@ describe('Standings', () => {
     expect(items[1]).toHaveTextContent('(you)');
     // GOTW wins broke the tie on points
     expect(items[0]).toHaveTextContent('(broke a tie)');
-    expect(within(items[0]).getByRole('link', { name: /Ann/, hidden: true })).toHaveAttribute('href', '/pickhistory?user=a%40x.com');
+    expect(within(items[0]).getByRole('link', { name: /Ann/, hidden: true })).toHaveAttribute('href', '/pickhistory?user=a%40x.com&season=2026');
   });
 
   test('reads the season from the URL', async () => {
