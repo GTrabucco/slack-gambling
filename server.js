@@ -1853,7 +1853,8 @@ app.get('/api/leaderboard', async (req, res) => {
         const db = client.db(DATABASE_NAME);
         const config = await db.collection('Config').findOne({ _id: 'current' });
         const season = req.query.season || config?.season;
-        const filter = season ? { season } : {};
+        // Seasons are stored as numbers or strings; match either form.
+        const filter = season ? { season: { $in: [season, parseInt(season), String(season)] } } : {};
 
         const picks = await db.collection('Picks_History').find(filter).toArray();
 
